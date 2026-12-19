@@ -1,8 +1,49 @@
+import { makeBed, sampleRate } from './ambience.js';
+
 // Synthesized locally. Start the audio graph only from a user gesture.
-let context, master, water, filter;
+let context, master, milk, background;
+let scene = null;
+const buffers = new Map();
 let muted = false;
 let pouring = false;
 try { muted = localStorage.getItem('crema.muted') === '1'; } catch {}
+
+function loop(kind) {
+  if (!buffers.has(kind)) {
+    const samples = makeBed(kind);
+    const buffer = context.createBuffer(1, samples.length, sampleRate);
+    buffer.copyToChannel(samples, 0);
+    buffers.set(kind, buffer);
+  }
+  const source = context.createBufferSource();
+  source.buffer = buffers.get(kind);
+  source.loop = true;
+  const gain = context.createGain();
+  gain.gain.value = 0;
+  source.connect(gain).connect(master);
+  source.start();
+  return {source, gain: gain.gain};
+}
+
+function syncScene() {
+  const wanted = muted || document.hidden ? null : scene;
+  if (!context || (background?.kind ?? null) === wanted) return;
+  const now = context.currentTime;
+  if (background) {
+    background.gain.setTargetAtTime(0, now, 0.07);
+    background.source.stop(now + 0.45);
+    background = null;
+  }
+  if (wanted) {
+    background = {kind:wanted, ...loop(wanted)};
+    background.gain.setTargetAtTime(1, now, 0.45);
+  }
+}
+
+export function setAmbience(levelId) {
+  scene = !levelId ? null : levelId === 'dot' ? 'diesel' : 'cafe';
+  syncScene();
+}
 
 export function wakeAudio() {
   if (muted || !window.AudioContext) return;
@@ -11,22 +52,8 @@ export function wakeAudio() {
     master = context.createGain();
     master.gain.value = 0.35;
     master.connect(context.destination);
-    const noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
-    const data = noise.getChannelData(0);
-    let brown = 0;
-    for (let i=0; i<data.length; i++) {
-      brown = 0.95 * brown + (Math.random()-0.5)*0.22;
-      data[i] = brown;
-    }
-    const source = context.createBufferSource();
-    source.buffer = noise;
-    source.loop = true;
-    filter = context.createBiquadFilter();
-    filter.type = 'bandpass';
-    water = context.createGain();
-    water.gain.value = 0;
-    source.connect(filter).connect(water).connect(master);
-    source.start();
+    milk = loop('milk');
+    syncScene();
   }
   if (context.state !== 'running') context.resume().catch(()=>{});
 }
@@ -35,8 +62,8 @@ export function pourSound(flow, height=0) {
   if (!context || (!flow && !pouring)) return;
   pouring = flow > 0;
   const now = context.currentTime;
-  water.gain.setTargetAtTime(flow * (1.3 + height), now, 0.036);
-  filter.frequency.setTargetAtTime(350 + height*950 + flow*210, now, 0.06);
+  milk.gain.setTargetAtTime(flow * (0.42 + 0.48*height), now, 0.035);
+  milk.source.playbackRate.setTargetAtTime(0.84 + height*0.36 + flow*0.1, now, 0.08);
 }
 
 const notes = {
@@ -52,7 +79,7 @@ export function sound(event) {
     voice.type = 'triangle';
     voice.frequency.setValueAtTime(hz,t);
     gain.gain.setValueAtTime(0,t);
-    gain.gain.linearRampToValueAtTime(event==='step'?0.13:0.34,t+0.009);
+    gain.gain.linearRampToValueAtTime(event==='step'?0.035:0.095,t+0.009);
     const end = t + (event==='step'?0.085:0.32);
     gain.gain.exponentialRampToValueAtTime(0.0001,end);
     voice.connect(gain).connect(master);
@@ -70,11 +97,16 @@ export function setupSound(button) {
   paint();
   document.addEventListener('pointerdown', wakeAudio, {passive:true});
   document.addEventListener('keydown', wakeAudio);
-  document.addEventListener('visibilitychange',()=>{ if (document.hidden) pourSound(0); });
+  document.addEventListener('click', wakeAudio, true);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pourSound(0);
+    syncScene();
+  });
   button.onclick = () => {
     muted = !muted;
     wakeAudio();
-    if (master) master.gain.value = muted ? 0 : 0.35;
+    if (master) master.gain.setTargetAtTime(muted ? 0 : 0.35, context.currentTime, 0.012);
+    syncScene();
     try { localStorage.setItem('crema.muted', muted?'1':'0'); } catch {}
     paint();
     sound('turn');

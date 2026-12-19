@@ -15,11 +15,13 @@ import { PitcherController } from './pitcherControls.js';
 import { OverlayRenderer } from './overlayRenderer.js';
 import { CAMPAIGN_LEVELS, FREE_POUR_LEVEL } from './levels.js';
 import {
+  buildTargetMask,
   drawMaskAsLatte,
   drawSnapshotAsLatte,
   scoreLatteArt,
 } from './scoring.js';
-import { setupSound, pourSound, sound } from './sound.js';
+import { setupSound, setAmbience, pourSound, sound } from './sound.js';
+import { shops } from './cafeArt.js';
 import { ProgressionStore, setupCasting, renderWorldMap } from './worldMap.js';
 
 const physics = { ...DEFAULT_PHYSICS };
@@ -29,7 +31,6 @@ let activePresetKey = 'silky';
 let activeCameraPresetId = 'youtube';
 let activeView = 'map'; // 'map' | 'game'
 let currentLevel = CAMPAIGN_LEVELS[0];
-let showGuide = true;
 let fillLevel = INITIAL_FILL;
 let hasOverfilled = false;
 let spillAmount = 0;
@@ -51,7 +52,8 @@ const fluidCanvas = document.getElementById('fluidCanvas');
 const overlayCanvas = document.getElementById('overlayCanvas');
 
 const btnBackMap = document.getElementById('btnBackMap');
-const btnGuide = document.getElementById('btnGuide');
+const preview = document.getElementById('levelPreview');
+const previewArt = document.getElementById('previewArt');
 const btnMode = document.getElementById('btnMode');
 const modeIconEl = document.getElementById('modeIcon');
 const btnCalibrate = document.getElementById('btnCalibrate');
@@ -155,7 +157,7 @@ function refreshWorldMap(journey) {
     containerEl: worldMapScroll,
     totalStarsEl: mapTotalStars,
     progress,
-    onSelectLevel: (lvl) => openLevel(lvl),
+    onSelectLevel: previewLevel,
     onLockedTap: (lvl, prevLvl) => {
       showMapToast(`Earn at least 3★ on ${prevLvl.name} to unlock ${lvl.name}!`);
     },
@@ -192,6 +194,7 @@ if (ar) {
 
 function showWorldMap() {
   pourSound(0);
+  setAmbience(null);
   mapView.inert = !document.getElementById('casting').hidden;
   document.body.classList.remove('playing');
   activeView = 'map';
@@ -205,16 +208,31 @@ function showWorldMap() {
   refreshWorldMap();
 }
 
+function previewLevel(level) {
+  document.getElementById('previewShop').textContent = level.number + ' · ' + shops[level.number-1][0];
+  document.getElementById('previewTitle').textContent = level.name;
+  document.getElementById('previewHint').textContent = level.hint;
+  previewArt.setAttribute('aria-label', level.name + ' target');
+  drawMaskAsLatte(previewArt, buildTargetMask(level, previewArt.width), previewArt.width);
+  document.getElementById('previewStart').onclick = () => {
+    preview.close();
+    openLevel(level);
+  };
+  preview.showModal();
+}
+
+document.getElementById('previewBack').onclick = () => preview.close();
+
 function openLevel(level) {
   document.getElementById('casting').hidden = true;
   document.body.classList.add('playing');
   sound('enter');
+  setAmbience(level.id);
   currentLevel = level;
   pitcher.cupAngle = pitcher.targetCupAngle = level.startAngle ?? 0;
   activeView = 'game';
   mapView.hidden = true;
   gameView.hidden = false;
-  btnGuide.hidden = !level.scored;
   resetCup();
   if (preferMotion && !pitcher.gyroActive) {
     if (ar) startWorld();
@@ -484,11 +502,6 @@ btnFreePour.addEventListener('click', () => openLevel(FREE_POUR_LEVEL));
 btnBackMap.addEventListener('click', showWorldMap);
 btnModalMap.addEventListener('click', showWorldMap);
 
-btnGuide.addEventListener('click', () => {
-  showGuide = !showGuide;
-  btnGuide.classList.toggle('active', showGuide);
-});
-
 heightRange.addEventListener('input', () => pitcher.setBaseHeight(+heightRange.value));
 for (const [id, height] of [['dipLow', 0.06], ['liftHigh', 0.84]]) {
   const button = document.getElementById(id);
@@ -576,8 +589,10 @@ btnRetryLevel.addEventListener('click', resetCup);
 btnNextLevel.addEventListener('click', () => {
   const nextLvl = getNextCampaignLevel();
   if (!nextLvl) return showWorldMap();
-  // Keep the current sensor session while the player travels between cafés.
+  // Start a fresh tracking session only after the next preview is dismissed.
+  stopMotion();
   pourSound(0);
+  setAmbience(null);
   activeView = 'map';
   scoreModal.hidden = true;
   gameView.hidden = true;
@@ -589,7 +604,7 @@ btnNextLevel.addEventListener('click', () => {
     to: CAMPAIGN_LEVELS.indexOf(nextLvl),
     arrive() {
       mapView.inert = false;
-      openLevel(nextLvl);
+      previewLevel(nextLvl);
     },
   });
 });
@@ -629,9 +644,6 @@ window.addEventListener('keydown', (e) => {
     }
   } else if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) {
     resetCup();
-  } else if (e.code === 'KeyG') {
-    showGuide = !showGuide;
-    btnGuide.classList.toggle('active', showGuide);
   } else if (e.code === 'BracketLeft') {
     physics.camElevationDeg = Math.max(18, physics.camElevationDeg - 4);
     activeCameraPresetId = '';
@@ -714,14 +726,7 @@ function frame(now) {
     engine.step(dt, pour);
     engine.render(pour, fillLevel, pour.cupAngle, spillAmount);
 
-    overlay.render({
-      pour,
-      floatFactor,
-      level: currentLevel,
-      showGuide: showGuide && currentLevel.scored,
-      fillLevel,
-      cupAngle: pour.cupAngle,
-    });
+    overlay.render({ pour, floatFactor, fillLevel });
   }
 
   requestAnimationFrame(frame);
