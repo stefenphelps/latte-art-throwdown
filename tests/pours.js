@@ -87,6 +87,55 @@ const paths = {
     stroke(0.38,0.61,hold(0.375,-0.43));
     stroke(0.21,0.41,t=>[0.375+t*0.105,-0.43+t*0.18],0.55);
   },
+  paw() {
+    stroke(0.2,0,hold(0,0.22));
+    stroke(1.12,0.77,hold(0,0.22));
+    for (const x of [-0.44,-0.16,0.16,0.44]) {
+      const y = Math.abs(x)>0.3 ? -0.15 : -0.40;
+      stroke(0.2,0,hold(x,y));
+      stroke(0.39,0.68,hold(x,y));
+    }
+  },
+  twins() {
+    for (const x of [-0.35,0.35]) {
+      stroke(0.2,0,hold(x,0));
+      stroke(0.88,0.72,hold(x,0));
+      stroke(0.15,0,hold(x,-0.39),0.82);
+      stroke(0.46,0.65,t=>[x,-0.39+t*0.81],0.82);
+    }
+  },
+  daisy() {
+    for (let i=0;i<6;i++) {
+      const a=i*Math.PI/3;
+      const petal = t=>[(0.46-t*0.18)*Math.sin(a),(0.46-t*0.18)*Math.cos(a)];
+      stroke(0.18,0,()=>petal(0));
+      stroke(0.53,0.73,petal);
+    }
+    stroke(0.2,0,hold(0,0));
+    stroke(0.34,0.67,hold(0,0));
+  },
+  butterfly() {
+    for (const side of [-1,1]) {
+      stroke(0.17,0,hold(side*0.37,-0.3));
+      stroke(0.77,0.73,t=>[side*(0.37-t*0.2),-0.3+0.2*t]);
+      stroke(0.17,0,hold(side*0.25,0.26));
+      stroke(0.52,0.69,t=>[side*(0.25-t*0.15),0.26-0.13*t]);
+    }
+    stroke(0.2,0,hold(0,-0.37));
+    stroke(0.8,0.48,t=>[0,-0.37+0.77*t]);
+  },
+  phoenix() {
+    for (const side of [-1,1]) {
+      for (let i=0;i<4;i++) {
+        const feather = t=>[side*(0.10+(0.46-i*0.086)*(1-t)),0.01+0.11*i-(0.46-i*0.098)*(1-t)];
+        stroke(0.17,0,()=>feather(0));
+        stroke(0.44,0.665,feather);
+      }
+    }
+    stroke(0.2,0,hold(0,-0.24));
+    stroke(0.43,0.66,hold(0,-0.24));
+    stroke(1.1,0.54,t=>[0,-0.24+t*0.87]);
+  },
 };
 // Preserve the original gestures as controls when tuning against video.
 const controls = {
@@ -140,6 +189,7 @@ function connectedNeck({data,size}) {
 }
 
 const failures = [];
+let dotSample;
 for (const level of CAMPAIGN_LEVELS) {
   output.value = 'Running '+level.id;
   await new Promise(requestAnimationFrame);
@@ -174,8 +224,18 @@ for (const level of CAMPAIGN_LEVELS) {
   figure.insertBefore(view,figure.lastChild);
   const counts = [48,52,56,72,76,80].map(x => bands(snapshot,x));
   figure.lastChild.append(document.createElement('br'), 'Bands ' + counts.join(' '));
-  const minimum = {dot:1,heart:1,tulip:3,rosetta:5,swan:3}[level.id];
+  const minimum = {dot:1,heart:1,tulip:3,rosetta:5,swan:3,paw:2,twins:1,daisy:2,butterfly:2,phoenix:2}[level.id];
   const errors = [];
+  if (level.id === 'dot') dotSample = snapshot;
+  if (level.number > 5) {
+    const sample = new Uint8Array(snapshot.data.length);
+    score.targetMask.forEach((value,i)=>{ sample[i*4]=Math.round(value*255); });
+    const ideal = scoreLatteArt({size:snapshot.size,data:sample},level,0.92);
+    if (ideal.stars !== 5) errors.push('target missed five stars');
+    const plain = scoreLatteArt(dotSample,level,fill);
+    figure.lastChild.append(' · plain dot '+plain.total);
+    if (plain.passed) errors.push('plain dot passes');
+  }
   if (!score.passed) errors.push('score');
   if (fill > 1) errors.push('overflow');
   if (Math.max(...counts) < minimum) errors.push('merged layers');

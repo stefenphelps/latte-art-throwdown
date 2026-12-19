@@ -21,8 +21,9 @@ import {
   scoreLatteArt,
 } from './scoring.js';
 import { setupSound, setAmbience, pourSound, sound } from './sound.js';
-import { shops } from './cafeArt.js';
-import { ProgressionStore, setupCasting, renderWorldMap } from './worldMap.js';
+import { paintCounter } from './counter.js';
+import { shops, logoFor } from './cafeArt.js';
+import { ProgressionStore, setupCasting, renderWorldMap, baristaSprite } from './worldMap.js';
 
 const physics = { ...DEFAULT_PHYSICS };
 const progress = new ProgressionStore();
@@ -209,6 +210,11 @@ function showWorldMap() {
 }
 
 function previewLevel(level) {
+  preview.dataset.theme = shops[level.number-1][4] ?? '';
+  const logo = logoFor(preview.dataset.theme);
+  const mark = document.getElementById('previewLogo');
+  mark.hidden = !logo;
+  if (logo) mark.src = logo;
   document.getElementById('previewShop').textContent = level.number + ' · ' + shops[level.number-1][0];
   document.getElementById('previewTitle').textContent = level.name;
   document.getElementById('previewHint').textContent = level.hint;
@@ -229,8 +235,44 @@ function openLevel(level) {
   sound('enter');
   setAmbience(level.id);
   currentLevel = level;
+  const [cafe, color, , , theme = ''] = shops[level.number-1] ?? ['Crema Lab','#236658'];
+  gameView.dataset.theme = theme;
+  engine.shopTheme = theme;
+  const rgb = hex => hex.slice(1).match(/../g).map(channel => parseInt(channel,16)/255);
+  engine.shopColor = rgb(color);
+  const enamel = {
+    wawa:'#c92935', starbucks:'#00754a', tiger:'#fd661b', perc:'#ff99cc',
+    valor:'#3e59a1', buddy:'#919da9', foxtail:'#e8bb83', onyx:'#af8e38',
+  };
+  engine.pitcherColor = rgb(enamel[theme] ?? '#000000');
+  const mark = document.getElementById('previewLogo');
+  const logo = logoFor(theme);
+  const badgeLogo = document.getElementById('cafeLogo');
+  badgeLogo.hidden = !logo;
+  if (logo) {
+    badgeLogo.src = logo;
+    badgeLogo.alt = cafe;
+  }
+  const paint = () => {
+    if (currentLevel !== level || activeView !== 'game') return;
+    const counter = paintCounter(level,logo && mark.naturalWidth ? mark : null);
+    try {
+      engine.setCounter(counter);
+    } catch (error) {
+      // Some file-based web views disallow canvas uploads containing images.
+      if (error.name !== 'SecurityError') throw error;
+      engine.setCounter(paintCounter(level, null));
+    }
+  };
+  document.getElementById('pourBarista').innerHTML = baristaSprite();
+  document.getElementById('cafeName').textContent = cafe;
+  document.getElementById('pourName').textContent = level.scored ? level.number+' · '+level.name : 'Free Pour';
   pitcher.cupAngle = pitcher.targetCupAngle = level.startAngle ?? 0;
   activeView = 'game';
+  if (level.scored) {
+    paint();
+    if (logo && !mark.complete) mark.addEventListener('load',paint,{once:true});
+  } else engine.setCounter(null);
   mapView.hidden = true;
   gameView.hidden = false;
   resetCup();
@@ -464,7 +506,9 @@ function serveCup() {
   scoreStarsEl.textContent = '★'.repeat(result.stars) + '☆'.repeat(5 - result.stars);
   scoreTotalEl.textContent = `${result.total}%`;
   scoreTotalEl.classList.remove('is-loss');
-  scoreNoteEl.textContent = result.note;
+  scoreNoteEl.textContent = result.passed && !nextLvl
+    ? 'All ten cafés complete! Return to the trail to collect any missing stars.'
+    : result.note;
 
   if (result.passed) {
     scoreStatusEl.textContent = nextLvl

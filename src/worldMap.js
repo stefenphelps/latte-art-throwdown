@@ -81,6 +81,10 @@ export class ProgressionStore {
 
 let selected = 0;
 let previousStop = -1;
+
+export function baristaSprite() {
+  return sprite(selected);
+}
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 export function setupCasting(refresh) {
@@ -95,7 +99,7 @@ export function setupCasting(refresh) {
   casting.innerHTML = landscape() + `<div class="roster">
     <div class="eyebrow">★ &nbsp; Crema Lab &nbsp; ★</div>
     <h1 id="castingTitle">Pick your barista</h1>
-    <p>Five cafés. Five pours. One apron.</p>
+    <p>Ten cafés. Ten pours. One apron.</p>
     <div class="auditions">${baristas.map((b,i)=>`
       <button class="candidate" style="--tint:${b.bg};--delay:${i*-0.48}s">
         ${sprite(i)}<strong>${b.name}</strong>

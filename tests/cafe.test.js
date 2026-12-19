@@ -40,6 +40,7 @@ test('tilt mode rotates the cup beneath a fixed target without starting flow', (
 
 test('each café unlocks at three stars and all characters have distinct artwork', () => {
   const progress = new ProgressionStore();
+  assert.equal(CAMPAIGN_LEVELS.length,10);
   assert.equal(shops.length,CAMPAIGN_LEVELS.length);
   assert.equal(new Set(baristas.map((_,i)=>sprite(i))).size,3);
   CAMPAIGN_LEVELS.forEach(({id},i)=>{
@@ -48,5 +49,5 @@ test('each café unlocks at three stars and all characters have distinct artwork
     assert.equal(progress.getHighestUnlockedIndex(),i);
     progress.recordStars(id,3);
   });
-  assert.equal(progress.getTotalStars(),15);
+  assert.equal(progress.getTotalStars(),30);
 });

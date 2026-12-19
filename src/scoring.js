@@ -90,6 +90,37 @@ export function drawSnapshotAsLatte(canvas, snapshot) {
   ctx.putImageData(imgData, 0, 0);
 }
 
+// Compare light and dark parts of the design at equal distances from the
+// center. A plain round bloom has no such contrast, regardless of its size.
+function interiorContrast(foam, target, size) {
+  const center = (size-1)/2;
+  const rings = Array.from({length:Math.ceil(size*0.34)}, () => ({
+    milk:0, coffee:0, light:0, dark:0,
+  }));
+  for (let y=0; y<size; y++) {
+    for (let x=0; x<size; x++) {
+      const ring = rings[Math.floor(Math.hypot(x-center,y-center))];
+      if (!ring) continue;
+      const i = y*size+x;
+      if (target[i] > 0.8) {
+        ring.milk += foam[i];
+        ring.light++;
+      } else if (target[i] < 0.2) {
+        ring.coffee += foam[i];
+        ring.dark++;
+      }
+    }
+  }
+  let contrast = 0, weight = 0;
+  for (const {milk,coffee,light,dark} of rings) {
+    const w = Math.min(light,dark);
+    if (!w) continue;
+    contrast += w * (milk/light - coffee/dark);
+    weight += w;
+  }
+  return Math.max(0, Math.min(1,contrast / Math.max(weight,1) / 0.20));
+}
+
 /**
  * Evaluate player's pour against the level's target latte art.
  */
@@ -151,7 +182,10 @@ export function scoreLatteArt(snapshot, level, fillLevel) {
   }
 
   // Scale IoU nicely into intuitive percentage (0.65+ IoU on real fluid simulation is cafe-grade!)
-  const shapeScore = Math.max(0, Math.min(100, Math.round(Math.pow(bestIou / 0.65, 0.82) * 100)));
+  const detail = level.scoreDetail ? interiorContrast(playerFoam,target,size) : 1;
+  const overlapScore = Math.max(0, Math.min(100, Math.round(Math.pow(bestIou / 0.65, 0.82) * 100)));
+
+  const shapeScore = Math.round(overlapScore * detail);
 
   // 2. Contrast & Definition Score (bright crisp microfoam against rich crema canvas)
   const foamRatio = highFoamPixels / Math.max(insideCount, 1);
@@ -214,6 +248,8 @@ export function scoreLatteArt(snapshot, level, fillLevel) {
   let note = 'Dip the pitcher within 2" after setting the base so crisp white microfoam floats on top.';
   if (fillLevel > 1.0) {
     note = 'Watch the rim! Overfilling spills the mug — ease off pouring around 94%.';
+  } else if (detail < 0.65 && !passed) {
+    note = 'Leave a little more coffee showing between the white shapes. Pause the pour as you reposition.';
   } else if (stars === 5) {
     note = 'Barista perfection! Café-grade contrast, silky balance, and clean finish.';
   } else if (stars === 4) {

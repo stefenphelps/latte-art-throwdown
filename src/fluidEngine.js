@@ -647,12 +647,13 @@ const float PITCHER_H = 1.18;
 const float P_WALL = 0.017;
 const vec3 SPOUT_LOCAL = vec3(0.0, 0.54, 1.17);
 
-// Physical 3D countertop & café backsplash bounds (World Space, Z up, counter top at Z=0)
-const float COUNTER_BACK_Y  =  4.15; // Deep spacious café countertop back edge meeting ceramic tile backsplash
-const float COUNTER_FRONT_Y = -2.55; // Front beveled edge of thick butcher-block oak slab
-const float COUNTER_THICK   =  0.26; // ~1.7" thick solid oak countertop edge apron
-const float CABINET_Y       = -2.39; // Recessed matte café cabinetry underneath overhang
-const float TILE_TOP_Z      =  2.42; // Top ceramic bullnose cap height (plaster wall above)
+uniform sampler2D uCounter;
+uniform vec3 uShopColor;
+uniform bool uGothic;
+uniform bool uRetro;
+uniform vec3 uPitcherColor;
+const vec3 INK = vec3(0.25,0.15,0.20);
+const vec3 PAPER = vec3(1.0,0.96,0.84);
 
 float hash(vec2 p) {
   p = fract(p * vec2(127.1, 311.7));
@@ -676,208 +677,40 @@ float smin(float a, float b, float k) {
   return mix(b, a, h) - k * h * (1.0 - h);
 }
 
-// Warm Scandinavian / Japanese specialty café Light Natural Oak countertop
-vec3 shadeOakCounter(vec2 wp, vec3 viewDir, vec3 lightDir) {
-  // Subtle natural butcher-block / oak plank seams along Y
-  float plankIdx = floor(wp.y * 0.78);
-  float seamDist = abs(fract(wp.y * 0.78) - 0.5) * 2.0;
-  float plankSeam = smoothstep(0.0, 0.018, seamDist);
-  float plankOffset = hash(vec2(plankIdx, 3.7)) * 14.0;
-
-  // Natural blonde/honey oak cathedral grain & delicate wood fibers along X
-  vec2 gUv = vec2(wp.x * 1.05 + plankOffset, wp.y * 6.8);
-  float warp = noise2d(gUv * 0.48) * 2.1 + noise2d(gUv * 1.35) * 0.65;
-  float rings = sin((gUv.y + warp * 1.7) * 3.0) * 0.5 + 0.5;
-  float fineFibers = noise2d(vec2(wp.x * 5.2 + plankOffset, wp.y * 42.0));
-  float microPores = smoothstep(0.68, 0.92, noise2d(vec2(wp.x * 16.0 + plankOffset, wp.y * 95.0)));
-  float plankTone = (hash(vec2(plankIdx, 11.3)) - 0.5) * 0.065;
-
-  // Warm natural light oak palette (honey-blonde to warm toasted oak grain)
-  vec3 paleOak = vec3(0.80, 0.67, 0.49);
-  vec3 warmOak = vec3(0.65, 0.50, 0.33);
-  vec3 poreOak = vec3(0.50, 0.37, 0.23);
-
-  vec3 wood = mix(warmOak, paleOak, rings * 0.62 + fineFibers * 0.38) + plankTone;
-  wood = mix(wood, poreOak, microPores * 0.24);
-  wood *= 0.86 + 0.14 * plankSeam;
-
-  // Warm sunlit café window light pool with gentle natural vignette across the deep oak counter
-  float radialDist = length(wp - vec2(-0.15, 0.55));
-  float poolLight = exp(-radialDist * radialDist * 0.030);
-  vec3 halfVec = normalize(lightDir + viewDir);
-  float satinSpec = pow(max(halfVec.z, 0.0), 20.0) * 0.11 * (0.72 + 0.28 * fineFibers);
-
-  vec3 col = wood * (0.68 + 0.40 * poolLight) + vec3(1.0, 0.96, 0.88) * satinSpec * poolLight;
-
-  // Crisp subtle front-edge chamfer highlight along the front counter lip (y -> COUNTER_FRONT_Y)
-  float frontDist = wp.y - COUNTER_FRONT_Y;
-  float frontBevel = smoothstep(0.065, 0.0, frontDist);
-  col += vec3(0.98, 0.90, 0.76) * frontBevel * 0.14 * (0.6 + 0.4 * poolLight);
-  col *= 1.0 - smoothstep(0.014, 0.0, frontDist) * 0.14;
-
-  // Natural wall-junction ambient occlusion + fine silicone caulk crease where oak meets backsplash
-  float backDist = COUNTER_BACK_Y - wp.y;
-  float wallAO = 1.0 - 0.28 * exp(-max(backDist, 0.0) * 5.2);
-  float caulkCrease = smoothstep(0.0, 0.022, backDist);
-  col *= wallAO * (0.72 + 0.28 * caulkCrease);
-  // Subtle cream caulk bead right at the junction
-  col = mix(vec3(0.76, 0.72, 0.66), col, smoothstep(0.004, 0.018, backDist));
-
-  return col;
-}
-
-// Front vertical beveled edge of the thick solid-oak butcher-block countertop (y = COUNTER_FRONT_Y)
-vec3 shadeOakFrontEdge(vec2 xz, vec3 viewDir, vec3 lightDir, vec3 fillDir) {
-  // Horizontal laminated oak edge staves along Z
-  float staveIdx = floor((xz.y + COUNTER_THICK) * 14.0);
-  float staveOffset = hash(vec2(staveIdx, 5.1)) * 9.0;
-  vec2 gUv = vec2(xz.x * 1.15 + staveOffset, xz.y * 16.0);
-  float warp = noise2d(gUv * 0.65) * 1.6;
-  float rings = sin((gUv.y + warp * 1.5) * 2.8) * 0.5 + 0.5;
-  float fineFibers = noise2d(vec2(xz.x * 6.5 + staveOffset, xz.y * 65.0));
-
-  vec3 paleOak = vec3(0.76, 0.62, 0.44);
-  vec3 warmOak = vec3(0.58, 0.44, 0.28);
-  vec3 wood = mix(warmOak, paleOak, rings * 0.58 + fineFibers * 0.42);
-  wood += (hash(vec2(staveIdx, 13.7)) - 0.5) * 0.045;
-
-  // Rounded top & bottom chamfer normals on the front slab face (base normal = (0, -1, 0))
-  float topChamfer = smoothstep(-0.042, 0.0, xz.y);
-  float botChamfer = smoothstep(-COUNTER_THICK + 0.038, -COUNTER_THICK, xz.y);
-  vec3 nEdge = normalize(vec3(0.0, -1.0, topChamfer * 0.72 - botChamfer * 0.55));
-
-  float ndl = max(dot(nEdge, lightDir), 0.0);
-  float fill = max(dot(nEdge, fillDir), 0.0);
-  vec3 halfKey = normalize(lightDir + viewDir);
-  vec3 halfFill = normalize(fillDir + viewDir);
-  float spec = pow(max(dot(nEdge, halfKey), 0.0), 26.0) * 0.22
-             + pow(max(dot(nEdge, halfFill), 0.0), 18.0) * 0.09;
-
-  float xPool = exp(-xz.x * xz.x * 0.065);
-  // Subtle underside darkening as the edge turns under the counter
-  float edgeShade = mix(0.42, 0.58, xPool) + 0.46 * ndl + 0.22 * fill;
-  vec3 col = wood * edgeShade * (1.0 - botChamfer * 0.28) + vec3(1.0, 0.95, 0.86) * spec;
-  return col;
-}
-
-// Recessed matte warm-charcoal café cabinetry beneath the oak countertop overhang
-vec3 shadeCabinet(vec2 xz, vec3 fillDir) {
-  float drop = max(0.0, -COUNTER_THICK - xz.y);
-  // Subtle vertical shaker cabinet door gaps every ~2.6 units along X
-  float panelPos = fract((xz.x + 1.1) / 2.55);
-  float doorGap = smoothstep(0.0, 0.012, min(panelPos, 1.0 - panelPos));
-  float shakerInset = smoothstep(0.045, 0.068, min(panelPos, 1.0 - panelPos))
-                    * smoothstep(0.14, 0.19, drop);
-  float woodPaintGrain = (noise2d(vec2(xz.x * 9.0, xz.y * 34.0)) - 0.5) * 0.016;
-
-  // Modern specialty coffee bar matte warm slate-charcoal / espresso-painted cabinetry
-  vec3 cabBase = vec3(0.19, 0.18, 0.175) + woodPaintGrain;
-  cabBase *= 0.88 + 0.12 * shakerInset;
-  cabBase *= 0.45 + 0.55 * doorGap;
-
-  // Deep realistic overhang cast shadow right beneath the protruding oak countertop lip!
-  float overhangShadow = 1.0 - 0.68 * exp(-drop * 3.8);
-  float xLight = 0.72 + 0.34 * exp(-pow(xz.x + 0.3, 2.0) * 0.07);
-  float fill = max(dot(vec3(0.0, -1.0, 0.0), fillDir), 0.0);
-  return cabBase * (0.48 + 0.42 * fill) * overhangShadow * xLight;
-}
-
-// Sunlit specialty coffee shop handmade ceramic subway-tile backsplash (y = COUNTER_BACK_Y)
-vec3 shadeBacksplash(vec2 xz, vec3 viewDir, vec3 lightDir, vec3 fillDir, float hitDist) {
-  float z = max(xz.y, 0.0);
-  float aa = clamp(hitDist * 0.0026, 0.004, 0.022);
-
-  // Above tile trim: warm sunlit plaster café wall
-  if (z > TILE_TOP_Z + 0.085) {
-    float plaster = (noise2d(xz * 4.5) - 0.5) * 0.024 + (noise2d(xz * 18.0) - 0.5) * 0.012;
-    vec3 wallCol = vec3(0.86, 0.83, 0.78) + plaster;
-    float sunGrad = 0.78 + 0.30 * exp(-pow(xz.x + 0.85, 2.0) * 0.055);
-    // Thin crisp shadow right above the bullnose trim
-    float trimAO = 1.0 - 0.18 * exp(-(z - (TILE_TOP_Z + 0.085)) * 12.0);
-    return wallCol * sunGrad * trimAO;
+// Woven gingham outside a round, stitched café mat. Fade checks at grazing
+// angles to avoid flicker when the camera follows the pitcher.
+vec3 cafeTable(vec2 pos) {
+  vec2 grid = pos*1.42;
+  vec2 aa = clamp(fwidth(grid),vec2(0.001),vec2(0.24));
+  vec2 checks = smoothstep(0.25-aa,0.25+aa,abs(fract(grid)-0.5));
+  vec3 tint = mix(vec3(0.49,0.78,0.71),uShopColor,0.28);
+  vec3 cloth = mix(PAPER,tint,0.19+0.24*(checks.x+checks.y));
+  if (uGothic) {
+    cloth = mix(vec3(0.072,0.061,0.09),vec3(0.185,0.15,0.21),0.5*(checks.x+checks.y));
+  } else if (uRetro) {
+    // Curving sunset stripes on the counter.
+    float band = abs(pos.y - 0.28*sin(pos.x*1.3) + 0.12);
+    cloth = mix(PAPER,vec3(0.98,0.84,0.58),0.20*(checks.x+checks.y));
+    cloth = mix(cloth,vec3(0.13,0.42,0.40),1.0-smoothstep(0.75,0.765,band));
+    cloth = mix(cloth,vec3(0.78,0.29,0.18),1.0-smoothstep(0.56,0.575,band));
+    cloth = mix(cloth,vec3(0.95,0.47,0.20),1.0-smoothstep(0.37,0.385,band));
+    cloth = mix(cloth,vec3(1.0,0.74,0.28),1.0-smoothstep(0.18,0.195,band));
   }
-
-  // Sleek glazed ceramic bullnose cap trim along the top of the backsplash
-  if (z > TILE_TOP_Z) {
-    float tTrim = (z - TILE_TOP_Z) / 0.085;
-    vec3 nTrim = normalize(vec3(0.0, -1.0, (tTrim - 0.5) * 1.15));
-    vec3 halfKey = normalize(lightDir + viewDir);
-    float ndl = max(dot(nTrim, lightDir), 0.0);
-    float fill = max(dot(nTrim, fillDir), 0.0);
-    float spec = pow(max(dot(nTrim, halfKey), 0.0), 42.0) * 0.36;
-    vec3 trimCol = vec3(0.90, 0.875, 0.835);
-    float sunGrad = 0.76 + 0.32 * exp(-pow(xz.x + 0.8, 2.0) * 0.055);
-    return trimCol * (0.56 + 0.36 * ndl + 0.22 * fill) * sunGrad + vec3(1.0, 0.98, 0.94) * spec;
-  }
-
-  // Handmade 3"x6"-style artisan ceramic subway tiles (running bond staggered rows)
-  const float tileW = 1.06;
-  const float tileH = 0.44;
-  float row = floor(z / tileH);
-  float rowShift = mod(row, 2.0) * 0.5 * tileW;
-  float xShifted = xz.x + rowShift;
-  float colIdx = floor(xShifted / tileW);
-  vec2 tileId = vec2(colIdx, row);
-
-  float lu = fract(xShifted / tileW);
-  float lv = fract(z / tileH);
-  float dxL = lu * tileW;
-  float dxR = (1.0 - lu) * tileW;
-  float dzB = lv * tileH;
-  float dzT = (1.0 - lv) * tileH;
-  float dEdge = min(min(dxL, dxR), min(dzB, dzT));
-
-  // Soft distance-adaptive warm greige grout lines
-  float groutHalf = 0.015;
-  float tileMask = smoothstep(groutHalf - aa, groutHalf + aa, dEdge);
-
-  // Subtle pillowed handmade glaze bevel + gentle organic kiln undulation per tile
-  float bevW = 0.072;
-  float bx = smoothstep(bevW, groutHalf, dxR) - smoothstep(bevW, groutHalf, dxL);
-  float bz = smoothstep(bevW, groutHalf, dzT) - smoothstep(bevW, groutHalf, dzB);
-  float tileSeed = hash(tileId * 1.37) * 19.0;
-  float waveX = (noise2d(xz * 2.6 + tileSeed) - 0.5) * 0.045;
-  float waveZ = (noise2d(xz * 2.6 + tileSeed + 7.3) - 0.5) * 0.045;
-  vec3 nTile = normalize(vec3(bx * 0.24 + waveX, -1.0, bz * 0.24 + waveZ));
-  vec3 nSurf = normalize(mix(vec3(0.0, -1.0, 0.0), nTile, tileMask));
-
-  // Warm handcrafted alabaster / ivory-cream ceramic glaze with subtle tile-to-tile tonal nuance
-  float toneVar = (hash(tileId + vec2(3.1, 7.7)) - 0.5) * 0.052;
-  float warmVar = (hash(tileId + vec2(11.3, 2.9)) - 0.5) * 0.022;
-  vec3 tileCol = vec3(0.915 + toneVar + warmVar, 0.892 + toneVar, 0.852 + toneVar - warmVar * 0.6);
-  // Delicate handmade glaze pooling slightly warmer near beveled edges
-  tileCol *= 0.965 + 0.035 * smoothstep(groutHalf, 0.10, dEdge);
-  vec3 groutCol = vec3(0.70, 0.67, 0.625) * (0.94 + 0.06 * noise2d(xz * 28.0));
-  vec3 albedo = mix(groutCol, tileCol, tileMask);
-
-  // Sunlit café window lighting (warm key from upper-left + soft ambient fill + glossy ceramic glaze sheen)
-  vec3 halfKey = normalize(lightDir + viewDir);
-  vec3 halfFill = normalize(fillDir + viewDir);
-  float ndl = max(dot(nSurf, lightDir), 0.0);
-  float fill = max(dot(nSurf, fillDir), 0.0);
-  float glazeSpec = (pow(max(dot(nSurf, halfKey), 0.0), 34.0) * 0.34
-                  +  pow(max(dot(nSurf, halfFill), 0.0), 22.0) * 0.14) * tileMask;
-  float fresnel = pow(1.0 - max(dot(nSurf, viewDir), 0.0), 3.2) * 0.10 * tileMask;
-
-  // Warm daylight pool coming diagonally across the backsplash from upper-left window
-  float windowPool = 0.72 + 0.36 * exp(-pow((xz.x + 0.65) * 0.26, 2.0) - pow((z - 1.35) * 0.34, 2.0));
-
-  // Corner ambient occlusion + silicone bead right where the tiles meet the oak countertop (z = 0)
-  float baseAO = 1.0 - 0.26 * exp(-z * 4.6);
-  float caulkShadow = 0.78 + 0.22 * smoothstep(0.0, 0.026, z);
-  // Subtle soft ambient shadow cast by the ceramic mug near the lower center of the backsplash
-  float mugAO = 1.0 - 0.10 * exp(-(xz.x * xz.x * 0.75 + z * z * 1.4));
-
-  // Warm honey-oak bounce light reflecting up onto the lower glossy ceramic tiles!
-  vec3 oakBounce = vec3(0.84, 0.66, 0.44) * exp(-z * 2.6) * 0.13 * tileMask;
-
-  vec3 col = albedo * (0.58 + 0.34 * ndl + 0.22 * fill) * windowPool * baseAO * caulkShadow * mugAO
-           + oakBounce
-           + vec3(1.0, 0.98, 0.93) * (glazeSpec + fresnel) * windowPool;
-
-  // Fine crisp off-white caulk bead along the bottom edge (z < 0.016)
-  col = mix(vec3(0.77, 0.735, 0.68) * windowPool, col, smoothstep(0.005, 0.019, z));
-  return col;
+  // Map the illustrated counter onto the horizontal world plane. The UV
+  // transform aligns it with the default camera, not the rotating cup.
+  vec2 tableUV = vec2(dot(pos,vec2(0.848,-0.53)),dot(pos,vec2(-0.53,-0.848)))/12.0+0.5;
+  vec4 decor = texture(uCounter,tableUV);
+  cloth = mix(cloth,decor.rgb,decor.a);
+  float r = length(pos);
+  float edge = max(0.002,fwidth(r));
+  float stitch = 1.0-smoothstep(0.007,0.007+edge,abs(r-1.255));
+  stitch *= smoothstep(-0.15,0.15,cos(atan(pos.y,pos.x)*55.0));
+  vec3 mat = mix(vec3(0.99,0.80,0.51),vec3(0.86,0.57,0.31),smoothstep(1.17,1.18,r));
+  if (uGothic) mat = mix(vec3(0.34,0.24,0.33),vec3(0.09,0.08,0.1),smoothstep(1.17,1.18,r));
+  mat = mix(mat,PAPER,stitch);
+  mat = mix(mat,INK,smoothstep(1.318-edge,1.318+edge,r));
+  cloth *= 0.84+0.16*smoothstep(1.31,1.46,length(pos-vec2(0.04,-0.05)));
+  return mix(mat,cloth,smoothstep(1.34-edge,1.34+edge,r));
 }
 
 // Helper: convert 4-channel fluid state (foam, crema, milkBase, thickness) to realistic espresso/latte color
@@ -895,88 +728,6 @@ vec3 latteColorFromState(vec4 s) {
   canvasCol = mix(canvasCol, darkRoast * 1.15 + richCrema * 0.35, cremaBorder * 0.28);
   vec3 foamCol = mix(warmCream, pureMicro, smoothstep(0.22, 0.68, s.r * 0.78 + s.a * 0.28));
   return mix(canvasCol, foamCol, foamCurve);
-}
-
-// High-contrast photorealistic café reflection environment for true chrome/satin stainless steel!
-// Traces real reflections of the oak countertop planks below + crisp studio café window strips above!
-vec3 sampleStainlessEnv(vec3 hitW, vec3 dir, vec3 viewDir, vec3 lightDir) {
-  vec3 fillDir = normalize(vec3(0.55, -0.45, 0.65));
-
-  // 1. Lower hemisphere: REAL raytraced reflection of the bounded oak countertop, front drop-off & backsplash!
-  if (dir.z < -0.015) {
-    float tRefl = -hitW.z / dir.z;
-    if (tRefl > 0.0 && tRefl < 14.0) {
-      vec2 pWood = hitW.xy + dir.xy * tRefl;
-      if (pWood.y > COUNTER_BACK_Y && dir.y > 0.01) {
-        // Reflected ray hits the ceramic backsplash behind the countertop
-        float tW = (COUNTER_BACK_Y - hitW.y) / dir.y;
-        vec3 pW = hitW + dir * tW;
-        return shadeBacksplash(pW.xz, -dir, lightDir, fillDir, tW) * 0.86;
-      }
-      if (pWood.y < COUNTER_FRONT_Y) {
-        // Past front edge of countertop -> deep dark café floor/bar contrast!
-        return vec3(0.11, 0.095, 0.085);
-      }
-      vec3 oakRefl = shadeOakCounter(pWood, -dir, lightDir);
-      // Slight mug dark silhouette + warm ceramic reflection if ray passes near mug (0, 0)
-      float dMugRefl = length(pWood);
-      float mugSilhouette = smoothstep(1.15, 0.65, dMugRefl);
-      oakRefl = mix(oakRefl, vec3(0.78, 0.75, 0.70), mugSilhouette * 0.48);
-      // Darken subtly at extreme downward angles for metallic grounding contrast
-      return oakRefl * mix(0.82, 0.42, clamp(-dir.z * 1.2, 0.0, 1.0));
-    }
-    return vec3(0.16, 0.12, 0.09);
-  }
-
-  // 1b. Rays heading slightly upward toward the backsplash (+Y) catch warm tiled backsplash bounce!
-  if (dir.y > 0.12 && hitW.y < COUNTER_BACK_Y) {
-    float tW = (COUNTER_BACK_Y - hitW.y) / dir.y;
-    vec3 pW = hitW + dir * tW;
-    if (tW > 0.0 && pW.z >= 0.0 && pW.z < TILE_TOP_Z * 0.92 && dir.z < 0.36) {
-      vec3 tileRefl = shadeBacksplash(pW.xz, -dir, lightDir, fillDir, tW);
-      float tileBlend = smoothstep(0.36, 0.12, dir.z) * smoothstep(0.12, 0.32, dir.y);
-      // Blend with dark steel contrast so stainless steel keeps crisp reflective pop
-      vec3 baseDark = mix(vec3(0.08, 0.085, 0.10), tileRefl * 0.92, tileBlend * 0.72);
-      float horizonBand = exp(-abs(dir.z) * 18.0);
-      return mix(baseDark, vec3(0.14, 0.12, 0.10), horizonBand * 0.35);
-    }
-  }
-
-  // 2. Horizon & upper hemisphere: stark high-contrast espresso bar shadows + crisp bright café windows!
-  float az = atan(dir.y, dir.x);
-  // Deep dark espresso-bar interior creates the iconic dark vertical steel contrast bands!
-  vec3 darkCafe = mix(vec3(0.07, 0.075, 0.09), vec3(0.18, 0.20, 0.24), smoothstep(0.0, 0.75, dir.z));
-
-  // Crisp rectangular café skylight / window #1 (left-front -> razor-bright vertical reflection bar!)
-  float w1Az = smoothstep(0.62, 0.28, abs(atan(sin(az + 2.15), cos(az + 2.15))));
-  float w1El = smoothstep(0.04, 0.14, dir.z) * smoothstep(0.88, 0.72, dir.z);
-  float win1 = w1Az * w1El;
-
-  // Crisp secondary window strip #2 (right side -> gleaming right-edge metallic highlight!)
-  float w2Az = smoothstep(0.42, 0.16, abs(atan(sin(az - 0.55), cos(az - 0.55))));
-  float w2El = smoothstep(0.08, 0.20, dir.z) * smoothstep(0.82, 0.66, dir.z);
-  float win2 = w2Az * w2El;
-
-  // Subtle narrow back-rim kicker strip (separates steel silhouette cleanly from the oak table!)
-  float rimAz = smoothstep(0.28, 0.08, abs(atan(sin(az - 2.25), cos(az - 2.25))));
-  float rimEl = smoothstep(0.02, 0.16, dir.z) * smoothstep(0.72, 0.52, dir.z);
-
-  // Overhead café ceiling softbox glow
-  float ceiling = smoothstep(0.58, 0.94, dir.z);
-  // Warm subtle pendant lamp reflection
-  float lamp = pow(max(dot(dir, normalize(vec3(0.68, -0.32, 0.66))), 0.0), 36.0);
-
-  vec3 env = darkCafe;
-  env = mix(env, vec3(0.88, 0.91, 0.96), ceiling * 0.48);
-  env = mix(env, vec3(1.18, 1.17, 1.15), win1 * 0.92);
-  env = mix(env, vec3(1.06, 1.07, 1.10), win2 * 0.82);
-  env += vec3(0.95, 0.97, 1.0) * rimAz * rimEl * 0.62;
-  env += vec3(1.15, 0.88, 0.58) * lamp * 0.75;
-
-  // Horizon line reflection (crisp dark-to-bright horizon transition across metal!)
-  float horizonBand = exp(-abs(dir.z) * 18.0);
-  env = mix(env, vec3(0.11, 0.09, 0.08), horizonBand * 0.45);
-  return env;
 }
 
 // ==================== 3D CERAMIC MUG SDF ====================
@@ -1217,59 +968,13 @@ void main() {
   vec3 lightDir = normalize(vec3(-0.46, 0.44, 0.77));
   vec3 fillDir = normalize(vec3(0.55, -0.45, 0.65));
 
-  // 1. Bounded Light Natural Oak Countertop + Front Beveled Edge + Recessed Cabinetry + Ceramic Tile Backsplash!
-  vec3 bgCol = vec3(0.84, 0.81, 0.76);
-  bool hitCounterTop = false;
-  vec3 pTable = vec3(0.0);
-
+  vec3 bgCol = vec3(0.72,0.86,0.79);
+  vec3 pTable = ro + rd * (ro.z / max(-rd.z,0.0005));
+  vec3 tableColor = cafeTable(pTable.xy);
   if (rd.z < -0.0005) {
-    float tTable = (0.0 - ro.z) / rd.z;
-    pTable = ro + rd * tTable;
-    if (pTable.y <= COUNTER_BACK_Y && pTable.y >= COUNTER_FRONT_Y) {
-      hitCounterTop = true;
-    } else if (pTable.y > COUNTER_BACK_Y && rd.y > 0.0005) {
-      // Past back edge of oak countertop -> hits vertical ceramic subway-tile backsplash!
-      float tWall = (COUNTER_BACK_Y - ro.y) / rd.y;
-      vec3 pWall = ro + rd * tWall;
-      bgCol = shadeBacksplash(pWall.xz, -rd, lightDir, fillDir, tWall);
-    } else if (pTable.y < COUNTER_FRONT_Y) {
-      // Past front edge of countertop -> check thick oak front apron, recessed cabinetry, or café floor!
-      bool hitFrontStruct = false;
-      if (rd.y > 0.0005) {
-        float tFront = (COUNTER_FRONT_Y - ro.y) / rd.y;
-        vec3 pFront = ro + rd * tFront;
-        if (tFront > 0.05 && pFront.z <= 0.001 && pFront.z >= -COUNTER_THICK) {
-          bgCol = shadeOakFrontEdge(pFront.xz, -rd, lightDir, fillDir);
-          hitFrontStruct = true;
-        } else {
-          float tCab = (CABINET_Y - ro.y) / rd.y;
-          vec3 pCab = ro + rd * tCab;
-          if (tCab > 0.05 && pCab.z < -COUNTER_THICK && pCab.z > -3.6) {
-            bgCol = shadeCabinet(pCab.xz, fillDir);
-            hitFrontStruct = true;
-          }
-        }
-      }
-      if (!hitFrontStruct) {
-        // Softly shaded dark café floor far below the countertop front overhang
-        float tFloor = (-3.6 - ro.z) / rd.z;
-        vec3 pFloor = ro + rd * tFloor;
-        float floorGrain = (noise2d(pFloor.xy * 1.4) - 0.5) * 0.03;
-        float barShadow = smoothstep(COUNTER_FRONT_Y - 1.6, COUNTER_FRONT_Y + 0.1, pFloor.y);
-        bgCol = (vec3(0.17, 0.15, 0.135) + floorGrain) * (1.0 - 0.42 * barShadow);
-      }
-    }
-  } else if (rd.y > 0.0005) {
-    // Ray angled upward -> hits vertical ceramic tile backsplash / upper plaster café wall!
-    float tWall = (COUNTER_BACK_Y - ro.y) / rd.y;
-    vec3 pWall = ro + rd * tWall;
-    bgCol = shadeBacksplash(pWall.xz, -rd, lightDir, fillDir, tWall);
-  }
+    bgCol = mix(bgCol,tableColor,smoothstep(0.02,0.19,-rd.z));
 
-  if (hitCounterTop) {
-    bgCol = shadeOakCounter(pTable.xy, -rd, lightDir);
-
-    // Mug shadow (softer & warmer on light oak!)
+    // Mug shadow on the mat
     float dShMug = mapMug(vec3(pTable.xy + lightDir.xy * 0.28, 0.28));
     float dShMugTop = mapMug(vec3(pTable.xy + lightDir.xy * 0.55, 0.56));
     float dContact = mapMug(vec3(pTable.xy, 0.07));
@@ -1278,14 +983,14 @@ void main() {
       smoothstep(0.26, -0.04, dContact) * 0.52
     );
 
-    // Soft floating pitcher shadow projected along lightDir onto the oak counter!
+    // Soft floating pitcher shadow projected along lightDir onto the mat
     vec3 pShadowSample = pTable + lightDir * max(0.35, uSpoutWorld.z * 0.75);
     float dShPitcher = mapPitcher(pShadowSample);
     float pitcherShadow = smoothstep(0.75, -0.12, dShPitcher) * (0.30 - 0.10 * uPourHeight);
 
     bgCol *= (1.0 - clamp(max(mugShadow, pitcherShadow), 0.0, 0.62));
 
-    // Multi-lobed glossy latte puddle carrying ACTUAL spilled latte artwork onto the oak counter!
+    // Multi-lobed glossy latte puddle carrying ACTUAL spilled latte artwork onto the mat
     if (uSpillAmount > 0.25) {
       float poolT = clamp((uSpillAmount - 0.30) * 1.15, 0.0, 1.0);
       if (poolT > 0.005) {
@@ -1302,7 +1007,7 @@ void main() {
         float spillR = 0.54 + poolT * (0.34 + sideLobes * 1.15 + wave);
         float dSpill = length(sp) - spillR;
         if (dSpill < 0.09) {
-          // Darkened wet-oak ring around puddle edge
+          // Darkened ring around puddle edge
           float wetWood = smoothstep(0.08, -0.01, dSpill);
           bgCol *= (1.0 - wetWood * 0.26 * poolT);
 
@@ -1516,40 +1221,34 @@ void main() {
     vec3 hitM = worldToMug(hitW);
     vec3 nW = calcMugNormal(hitW);
 
-    vec3 ceramicBase = vec3(0.92, 0.89, 0.84);
-    float speckle = smoothstep(0.96, 0.99, hash(floor(hitM.xy * 130.0 + hitM.z * 97.0))) * 0.15;
-    ceramicBase -= speckle * vec3(0.32, 0.27, 0.22);
-
-    float footBand = smoothstep(0.11, 0.04, hitM.z);
-    ceramicBase = mix(ceramicBase, vec3(0.74, 0.65, 0.56), footBand * 0.42);
-
     float rM = length(hitM.xy);
     float outerR = bowlOuterR(clamp(hitM.z, 0.0, MUG_H));
     bool isInnerWall = (rM < outerR - WALL_HALF * 1.15) && (hitM.z < MUG_H - 0.035);
 
-    if (isInnerWall) {
-      float aboveLiq = max(0.0, hitW.z - uLiquidZ);
-      ceramicBase = mix(ceramicBase, vec3(0.52, 0.34, 0.21), exp(-aboveLiq * 11.0) * 0.58);
-    }
-
-    // Check if this mug pixel is covered by an overflowing 3D glossy liquid rivulet!
+    // Glazed ceramic with the storefront's enamel color and a cream lip.
+    float lighting = dot(nW,lightDir);
+    float facing = max(dot(nW,viewDir),0.0);
+    float band = smoothstep(0.02,0.07,lighting);
+    vec3 glaze = mix(uShopColor*0.74,uShopColor,band);
+    glaze = mix(glaze,PAPER,0.19*smoothstep(0.70,0.76,lighting));
+    float stripe = 1.0-smoothstep(0.012,0.018,abs(hitM.z-0.70));
+    glaze = mix(glaze,PAPER,stripe*0.83);
+    vec3 inside = mix(vec3(0.85,0.66,0.49),PAPER,0.38+0.6*band);
+    inside *= 1.0-0.15*exp(-max(0.0,hitW.z-uLiquidZ)*11.0);
+    // A colored glaze just below the lip also identifies the café in tip view.
+    float trim = 1.0-smoothstep(0.014,0.02,abs(hitM.z-(MUG_H-0.10)));
+    inside = mix(inside,uShopColor,trim*0.9);
+    if (uGothic) inside = mix(vec3(0.17,0.13,0.19),vec3(0.31,0.26,0.35),band);
+    vec3 mugShade = isInnerWall ? inside : glaze;
+    mugShade = mix(mugShade,PAPER,smoothstep(MUG_H-0.047,MUG_H-0.034,hitM.z));
+    float shine = smoothstep(0.985,0.995,dot(nW,normalize(lightDir+viewDir)));
+    mugShade = mix(mugShade,vec3(1.0),shine*0.68);
+    mugShade = mix(INK,mugShade,smoothstep(0.14,0.22,facing));
     vec2 spillInfo = evalSpillOnMug(hitW, hitM);
-    float spillCov = smoothstep(0.08, 0.34, spillInfo.x);
-
-    float ndl = max(dot(nW, lightDir), 0.0);
-    float fill = max(dot(nW, fillDir), 0.0);
-    float tableBounce = max(0.0, -nW.z) * 0.22;
+    float spillCov = smoothstep(0.08,0.34,spillInfo.x);
+    float ndl = max(lighting,0.0);
+    float fill = max(dot(nW,fillDir),0.0);
     vec3 halfVec = normalize(lightDir + viewDir);
-    float spec = pow(max(dot(nW, halfVec), 0.0), 48.0) * 0.42;
-    float fresnel = pow(1.0 - max(dot(nW, viewDir), 0.0), 3.0) * 0.14;
-
-    float ao = isInnerWall
-      ? mix(0.95, 0.54, clamp((MUG_H - hitM.z) / 0.75, 0.0, 1.0))
-      : mix(0.68, 1.0, smoothstep(0.0, 0.28, hitW.z));
-
-    vec3 mugShade = ceramicBase * (0.36 + 0.58 * ndl + 0.20 * fill) * ao
-                  + vec3(0.64, 0.50, 0.34) * tableBounce
-                  + vec3(1.0, 0.98, 0.94) * (spec + fresnel);
 
     if (spillCov > 0.005) {
       // Sample the ACTUAL latte artwork (uDye) flowing over the rim and streaking down the sides!
@@ -1578,51 +1277,29 @@ void main() {
     }
 
   } else if (hitMat == 3) {
-    // ===== 3D POLISHED / SATIN STAINLESS-STEEL BARISTA PITCHER =====
+    // Enamel pitcher, cel-shaded with a polished lip and reflected window.
     vec3 hitW = ro + rd * tPitcher;
     vec3 hitP = worldToPitcher(hitW);
     vec3 nW = calcPitcherNormal(hitW);
-
-    // Ultra-fine silky satin-steel micro-sheen (no visible 3D-printer ridges!)
-    float fineGrain = (noise2d(vec2(atan(hitP.y, hitP.x) * 3.0, hitP.z * 95.0)) - 0.5) * 0.012;
-    vec3 nSteel = normalize(nW + vec3(0.0, 0.0, fineGrain));
-
-    float rP = length(hitP.xy);
-    float outerP = pitcherOuterR(hitP);
-    bool isInnerSteel = (rP < outerP - P_WALL * 1.15) && (hitP.z < PITCHER_H - 0.022);
-
-    // Dual-tap slightly blurred reflection for authentic satin-polished stainless steel (not cheap flat plastic!)
-    vec3 reflDir = reflect(rd, nSteel);
-    vec3 envSharp = sampleStainlessEnv(hitW, reflDir, viewDir, lightDir);
-    vec3 envSoft = sampleStainlessEnv(hitW, normalize(reflDir + vec3(0.06, -0.04, 0.05)), viewDir, lightDir);
-    vec3 envCol = mix(envSharp, envSoft, 0.32);
-
-    // True physical metallic Fresnel (F0 = cool stainless-steel chrome ~0.78..0.84, ZERO chalky diffuse!)
-    float ndv = max(dot(nSteel, viewDir), 0.0);
-    vec3 F0 = vec3(0.76, 0.79, 0.84);
-    vec3 fresnel = F0 + (1.0 - F0) * pow(1.0 - ndv, 5.0);
-
-    vec3 halfVec = normalize(lightDir + viewDir);
-    float specRazor = pow(max(dot(nSteel, halfVec), 0.0), 150.0) * 1.15;
-    float specSheen = pow(max(dot(nSteel, halfVec), 0.0), 26.0) * 0.24;
-
-    vec3 steelCol = envCol * fresnel + vec3(1.0, 0.99, 0.97) * (specRazor + specSheen);
-
-    // Inside hollow stainless-steel jug: dark metallic mirror cavity reflecting the bright white milk pool!
-    if (isInnerSteel) {
-      float cavityDepth = clamp((PITCHER_H - hitP.z) / 1.0, 0.0, 1.0);
-      // Inner steel reflects the white steamed milk right above the milk surface
-      float nearMilk = exp(-max(0.0, hitW.z - uPitcherMilkZ) * 9.0);
-      steelCol *= mix(0.72, 0.34, cavityDepth);
-      steelCol = mix(steelCol, vec3(0.95, 0.93, 0.88), nearMilk * 0.62);
+    float facing = max(dot(nW,viewDir),0.0);
+    float light = dot(nW,lightDir);
+    bool innerWall = length(hitP.xy) < pitcherOuterR(hitP)-P_WALL*1.15;
+    vec3 enamel = mix(vec3(0.10,0.31,0.32),vec3(0.16,0.55,0.52),smoothstep(-0.42,-0.38,light));
+    enamel = mix(enamel,vec3(0.42,0.79,0.69),smoothstep(0.42,0.46,light));
+    if (length(uPitcherColor) > 0.0) {
+      enamel = uPitcherColor * (0.58 + 0.55*enamel.g);
+      enamel = mix(enamel,PAPER,0.17*smoothstep(0.42,0.46,light));
+      if (hitP.z > 0.18 && hitP.z < 0.24) enamel = uShopColor;
     }
-
-    // Crisp mirror-chrome gleam along the rolled stainless-steel pouring lip & V-spout rim
-    float rimLip = smoothstep(PITCHER_H - 0.038, PITCHER_H - 0.004, hitP.z);
-    steelCol += vec3(0.96, 0.98, 1.0) * rimLip * (0.28 + 0.35 * pow(1.0 - ndv, 2.0));
-
-    // Gentle filmic shoulder on HDR metallic glints so chrome highlights stay silky & photographic
-    finalCol = steelCol / (1.0 + steelCol * 0.22);
+    if (uGothic) enamel = vec3(0.08,0.07,0.1) + enamel*0.26;
+    if (uRetro && hitP.z > 0.22 && hitP.z < 0.49) {
+      enamel = hitP.z < 0.31 ? uShopColor : hitP.z < 0.40 ? vec3(0.95,0.47,0.20) : vec3(1.0,0.74,0.28);
+    }
+    if (innerWall) enamel *= 0.62;
+    float reflection = 1.0-smoothstep(0.044,0.063,abs(facing-0.78));
+    enamel = mix(enamel,PAPER,0.33*reflection*smoothstep(-0.6,0.2,light));
+    enamel = mix(enamel,PAPER,smoothstep(PITCHER_H-0.035,PITCHER_H-0.026,hitP.z));
+    finalCol = mix(INK,enamel,smoothstep(0.14,0.21,facing));
 
   } else if (hitMat == 4) {
     // ===== 3D GRAVITY-LEVELED STEAMED MILK INSIDE THE PITCHER =====
@@ -1783,6 +1460,8 @@ export class MilkFluidEngine {
   constructor(canvas, physics) {
     this.canvas = canvas;
     this.physics = physics;
+    this.shopColor = [0.14,0.43,0.39];
+    this.pitcherColor = [0,0,0];
     this.simRes = 256;
     // Ultra-crisp 1024x1024 microfoam grid on desktop so packed 12-leaf rosettas & butterfly antennae stay razor sharp!
     const isDesktop = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) >= 540;
@@ -1801,6 +1480,8 @@ export class MilkFluidEngine {
       throw new Error('WebGL2 is required for the milk fluid simulation.');
     }
     this.gl = gl;
+    this.counterTexture = gl.createTexture();
+    this.setCounter(null);
 
     // Enable float/half-float render targets
     const extFloat = gl.getExtension('EXT_color_buffer_float');
@@ -2287,6 +1968,21 @@ export class MilkFluidEngine {
     }
   }
 
+  setCounter(canvas) {
+    const gl = this.gl;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.counterTexture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (canvas) {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+    } else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+    }
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
   render(pour, fillLevel, cupAngle = 0, spillAmount = 0) {
     const gl = this.gl;
     const p = this.progs.display;
@@ -2301,7 +1997,14 @@ export class MilkFluidEngine {
     gl.uniform1i(p.uniforms.uDye, this.dye.read.attach(0));
     gl.uniform2f(p.uniforms.uDyeTexelSize, this.dye.texelSizeX, this.dye.texelSizeY);
     gl.uniform2f(p.uniforms.uResolution, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.counterTexture);
+    gl.uniform1i(p.uniforms.uCounter, 1);
     gl.uniform1i(p.uniforms.uTipView, pour.tipView ? 1 : 0);
+    gl.uniform1i(p.uniforms.uGothic, this.shopTheme === 'gothic' ? 1 : 0);
+    gl.uniform1i(p.uniforms.uRetro, this.shopTheme === 'retro' ? 1 : 0);
+    gl.uniform3fv(p.uniforms.uShopColor, this.shopColor);
+    gl.uniform3fv(p.uniforms.uPitcherColor, this.pitcherColor);
     gl.uniform3fv(p.uniforms.uCamPos, CUP_3D.camPos);
     gl.uniform3fv(p.uniforms.uCamFwd, CAM_BASIS.f);
     gl.uniform3fv(p.uniforms.uCamRight, CAM_BASIS.r);

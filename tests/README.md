@@ -1,6 +1,6 @@
 # Pour and phone checks
 
-Run `node --test tests/phone.test.js` for simulated sensor, permission, calibration and camera checks.
+Run `node --test tests/*.test.js` for simulated sensor, permission, calibration and camera checks.
 
 Run `npm run dev` and open these paths on the local server.
 
@@ -9,7 +9,9 @@ Run `npm run dev` and open these paths on the local server.
 - [Phone grid](compact.html) runs the same inputs at the smaller dye resolution.
 - [Phone controls](mobile.html) simulates tilt and drags. Try Forward, Right, Pour and Stop with both height presets. Use [permission denied](mobile.html?permission=denied) to check the fallback.
 
-The campaign replay sends projected pointer coordinates and adjusts the controller's height and flow. It uses the game engine and existing scores. The extra band counts report distinct foam regions along six vertical lines at either side of the center. They catch merged leaves that shape overlap can miss. The Rosetta must show at least five bands on each side. The Swan must have a connected foam path between the head and body regions. Check the rendered row and intermediate phases for symmetry, edge artifacts and the shape of the fold. These checks do not measure video similarity.
+The ten-level campaign replay sends projected pointer coordinates and adjusts the controller's height and flow. It uses the game engine and existing scores. The extra band counts report distinct foam regions along six vertical lines at either side of the center. They catch merged leaves that shape overlap can miss. The Rosetta must show at least five bands on each side. The Swan must have a connected foam path between the head and body regions. Check the rendered row and intermediate phases for symmetry, edge artifacts and the shape of the fold. These checks do not measure video similarity.
+
+Levels 6–10 check both the positive replay and two controls. Each ideal target should earn five stars and a replay of the level-one Dot should fail. Scoring in these levels compares foam and crema at the same distance from the center to reward gaps between shapes.
 
 ## Pour references
 

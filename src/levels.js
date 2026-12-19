@@ -1,6 +1,3 @@
-// Latte Art Campaign Levels (Candy-Crush Progression Ladder) + Free Pour Sandbox
-// Level 1: The Dot (Monk's Head) -> Level 2: Classic Heart -> Level 3: 3-Stack Tulip
-// -> Level 4: Classic Rosetta -> Level 5: Graceful Swan
 // All shapes are drawn in normalized cup coordinates [-1..1] with origin at cup center (+Y down).
 
 function traceHeartPath(ctx, r, cx = 0, cy = -0.02, scale = 0.62) {
@@ -143,10 +140,31 @@ function drawSwanShapes(ctx, r) {
   ctx.fill();
 }
 
+// Keep the artwork independent of the input paths used for regression tests.
+function challenge(id, name, hint, draw) {
+  return {
+    id, name, hint, scored: true, minStarsToPass: 3, scoreDetail: true,
+    renderTargetMask(ctx, size) {
+      ctx.clearRect(0, 0, size, size);
+      ctx.save();
+      ctx.translate(size/2, size/2);
+      ctx.scale(size*0.46, size*0.46);
+      ctx.fillStyle = '#fff';
+      draw(ctx);
+      ctx.restore();
+    },
+  };
+}
+
+function oval(ctx, x, y, rx, ry, angle=0) {
+  ctx.beginPath();
+  ctx.ellipse(x,y,rx,ry,angle,0,2*Math.PI);
+  ctx.fill();
+}
+
 export const CAMPAIGN_LEVELS = [
   {
     id: 'dot',
-    number: 1,
     name: 'The Dot',
     subtitle: "Monk's Head",
     scored: true,
@@ -165,7 +183,6 @@ export const CAMPAIGN_LEVELS = [
   },
   {
     id: 'heart',
-    number: 2,
     name: 'Classic Heart',
     subtitle: 'Bloom & Cut',
     scored: true,
@@ -184,7 +201,6 @@ export const CAMPAIGN_LEVELS = [
   {
     id: 'tulip',
     startAngle: Math.PI,
-    number: 3,
     name: '3-Stack Tulip',
     subtitle: 'Layered Push',
     scored: true,
@@ -201,7 +217,6 @@ export const CAMPAIGN_LEVELS = [
   {
     id: 'rosetta',
     startAngle: Math.PI,
-    number: 4,
     name: 'Classic Rosetta',
     subtitle: 'Fern Wiggle',
     scored: true,
@@ -218,7 +233,6 @@ export const CAMPAIGN_LEVELS = [
   {
     id: 'swan',
     startAngle: Math.PI,
-    number: 5,
     name: 'Graceful Swan',
     subtitle: 'Barista Master',
     scored: true,
@@ -233,7 +247,60 @@ export const CAMPAIGN_LEVELS = [
     },
     hint: 'Use small wiggles for the wing. Trace a curved neck along one edge and finish with a tiny flick for the beak.',
   },
-];
+  challenge('paw', 'Paw Print',
+    'Pour a wide pad just below center. Leave a little coffee between the pad and each of four quick toe dots.',
+    ctx => {
+      oval(ctx,0,0.21,0.37,0.28);
+      for (const side of [-1,1]) {
+        oval(ctx,side*0.44,-0.15,0.13,0.17,side*0.4);
+        oval(ctx,side*0.16,-0.4,0.13,0.17,side*0.12);
+      }
+    }),
+  challenge('twins', 'Twin Hearts',
+    'Pour two small blooms side by side. Lift and cut each one separately, keeping a slim gap between them.',
+    ctx => {
+      for (const side of [-1,1]) {
+        traceHeartPath(ctx,1,side*0.35,0,0.39);
+        ctx.fill();
+      }
+    }),
+  challenge('daisy', 'Daisy',
+    'Make six small petals around an empty center. Pull each one inward and finish with a dot in the middle.',
+    ctx => {
+      for (let i=0;i<6;i++) {
+        const a = i*Math.PI/3;
+        oval(ctx,0.42*Math.sin(a),0.42*Math.cos(a),0.15,0.24,-a);
+      }
+      oval(ctx,0,0,0.13,0.13);
+    }),
+  challenge('butterfly', 'Butterfly',
+    'Pair two large upper wings with two smaller ones below. Join them with a thin pour down the center.',
+    ctx => {
+      for (const side of [-1,1]) {
+        oval(ctx,0.32*side,-0.24,0.32,0.17,-side*0.68);
+        oval(ctx,0.27*side,0.24,0.23,0.14,side*0.78);
+      }
+      oval(ctx,0,0,0.065,0.4);
+      oval(ctx,0,-0.35,0.09,0.09);
+    }),
+  challenge('phoenix', 'Phoenix',
+    'Pull four feathers inward on each side. Fill the space between the wings with a tiny heart and taper the tail.',
+    ctx => {
+      for (const side of [-1,1]) {
+        for (let i=0;i<4;i++) {
+          oval(ctx,side*(0.365-0.046*i),-0.24+0.17*i,0.34-0.06*i,0.048,-side*(0.70-0.045*i));
+        }
+      }
+      traceHeartPath(ctx,1,0,-0.24,0.21);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0,-0.25);
+      ctx.bezierCurveTo(-0.17,0,-0.11,0.25,0,0.71);
+      ctx.bezierCurveTo(0.11,0.25,0.17,0,0,-0.25);
+      ctx.fill();
+    }),
+].map((level,index) => ({...level, number:index+1}));
+
 
 export const FREE_POUR_LEVEL = {
   id: 'freepour',
