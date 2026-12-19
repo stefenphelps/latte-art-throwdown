@@ -31,6 +31,7 @@
  CURRENT_PROJECT_VERSION = 1;
  GENERATE_INFOPLIST_FILE = YES;
  INFOPLIST_KEY_CFBundleDisplayName = "Crema Lab";
+ INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save your latte art result when you choose Save Image.";
  INFOPLIST_KEY_NSCameraUsageDescription = "Track pitcher position and tilt during a pour using the rear camera. Images stay on your phone.";
  INFOPLIST_KEY_UILaunchScreen_Generation = YES;
  INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
@@ -46,6 +47,7 @@
  CURRENT_PROJECT_VERSION = 1;
  GENERATE_INFOPLIST_FILE = YES;
  INFOPLIST_KEY_CFBundleDisplayName = "Crema Lab";
+ INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save your latte art result when you choose Save Image.";
  INFOPLIST_KEY_NSCameraUsageDescription = "Track pitcher position and tilt during a pour using the rear camera. Images stay on your phone.";
  INFOPLIST_KEY_UILaunchScreen_Generation = YES;
  INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;

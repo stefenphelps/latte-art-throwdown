@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { streamWidth } from '../src/fluidEngine.js';
 import { PitcherController } from '../src/pitcherControls.js';
@@ -70,4 +71,12 @@ test('the map and pour scene use the same shop for every level', () => {
       assert.match(cafe[key], /^#[0-9a-f]{6}$/i);
     }
   });
+});
+
+test('every campaign level has a bundled MP4 example', async () => {
+  for (const {id} of CAMPAIGN_LEVELS) {
+    const clip = await readFile(new URL('../src/examples/' + id + '.mp4', import.meta.url));
+    assert.equal(clip.toString('ascii', 4, 8), 'ftyp', id);
+    assert.ok(clip.includes('moov') && clip.includes('mdat'), id);
+  }
 });

@@ -15,8 +15,10 @@ struct Game: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
         config.setURLSchemeHandler(GameFiles(), forURLScheme: "crema")
         config.userContentController.add(context.coordinator, name: "worldTracking")
+        config.userContentController.add(context.coordinator, name: "shareResult")
         let view = WKWebView(frame: .zero, configuration: config)
         view.scrollView.isScrollEnabled = false
         view.scrollView.contentInsetAdjustmentBehavior = .never
@@ -30,6 +32,7 @@ struct Game: UIViewRepresentable {
 
     static func dismantleUIView(_ view: WKWebView, coordinator: Tracking) {
         coordinator.stop()
+        view.configuration.userContentController.removeScriptMessageHandler(forName: "shareResult")
         view.configuration.userContentController.removeScriptMessageHandler(forName: "worldTracking")
     }
 }
@@ -37,7 +40,7 @@ struct Game: UIViewRepresentable {
 // Serve the shared ES modules from the signed application bundle.
 final class GameFiles: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
-        let types = ["html":"text/html", "css":"text/css", "js":"text/javascript", "png":"image/png", "svg":"image/svg+xml"]
+        let types = ["html":"text/html", "css":"text/css", "js":"text/javascript", "png":"image/png", "svg":"image/svg+xml", "mp4":"video/mp4"]
         guard let url = task.request.url, url.host == "game",
               let type = types[url.pathExtension],
               let root = Bundle.main.resourceURL,
@@ -45,7 +48,7 @@ final class GameFiles: NSObject, WKURLSchemeHandler {
               let data = try? Data(contentsOf: root.appendingPathComponent(url.path))
         else { task.didFailWithError(URLError(.fileDoesNotExist)); return }
         let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil,
-          headerFields: ["Content-Type": type == "image/png" ? type : type + "; charset=utf-8", "Access-Control-Allow-Origin":"*"])!
+          headerFields: ["Content-Type": type == "image/png" || type == "video/mp4" ? type : type + "; charset=utf-8", "Access-Control-Allow-Origin":"*"])!
         task.didReceive(response)
         task.didReceive(data)
         task.didFinish()
@@ -84,6 +87,10 @@ final class Tracking: NSObject, WKScriptMessageHandler, WKNavigationDelegate, @p
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.host == "game",
               let command = message.body as? String else { return }
+        if message.name == "shareResult" {
+            shareResult(command)
+            return
+        }
         if command == "stop" { stop(); return }
         guard command == "start" else { return }
         requested = true
@@ -94,6 +101,18 @@ final class Tracking: NSObject, WKScriptMessageHandler, WKNavigationDelegate, @p
                 resumeTracking()
             }
         } else { resumeTracking() }
+    }
+
+    private func shareResult(_ base64: String) {
+        guard let view, let presenter = view.window?.rootViewController,
+              presenter.presentedViewController == nil,
+              let data = Data(base64Encoded: base64), let image = UIImage(data: data) else { return }
+        let sheet = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+        if let popover = sheet.popoverPresentationController {
+            popover.sourceView = view
+            popover.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        }
+        presenter.present(sheet, animated: true)
     }
 
     @objc private func resumeTracking() {

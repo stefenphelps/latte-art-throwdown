@@ -1,5 +1,7 @@
 // Crema Lab — Candy-Crush World Map + Zero-UI Realistic 3D Café Tabletop
 
+import {prepareResultShare} from './resultShare.js';
+import {playExample} from './examplePlayer.js';
 import {
   CAMERA_PRESETS,
   CAMERA_SLIDERS,
@@ -220,6 +222,7 @@ function showWorldMap() {
 }
 
 function previewLevel(level) {
+  document.getElementById('playExample').onclick = () => playExample(level);
   const {theme, name, logo} = shopFor(level);
   preview.dataset.theme = theme;
   const mark = document.getElementById('previewLogo');
@@ -473,6 +476,7 @@ function showOverfillLossModal() {
   `;
 
   btnNextLevel.hidden = true;
+  prepareResultShare(currentLevel, scoreYoursCanvas, {spilled: true, stars: 0});
   scoreModal.hidden = false;
 }
 
@@ -540,6 +544,7 @@ function serveCup() {
     btnNextLevel.hidden = true;
   }
 
+  prepareResultShare(currentLevel, scoreYoursCanvas, result);
   scoreModal.hidden = false;
 }
 
