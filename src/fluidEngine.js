@@ -234,6 +234,8 @@ export class MilkFluidEngine {
   reset(seed = Math.random() * 50.0) {
     const gl = this.gl;
     this.swing = 0;
+    this.latPos = 0;
+    this.latNeg = 0;
     this.settleRemaining = 0;
     this.pendingStep = null;
     // Clear velocity & pressure
@@ -319,11 +321,13 @@ export class MilkFluidEngine {
   }
 
   _advance(duration, pour) {
-    // Adaptive 1..4 substeps when pouring & moving quickly so tight Rosetta wiggles & fast curves stay silky
+    // Substep both fast spatial sweeps AND coarse 30 Hz frames (keeping subDt <= ~1/55s)
+    // so pressure projection, bloom & viscous diffusion behave identically at 30, 60, and 120 fps!
     const moveDist = pour.active
       ? Math.hypot(pour.cx - pour.prevCx, pour.cy - pour.prevCy)
       : 0;
-    const substeps = pour.active ? Math.min(4, Math.max(1, Math.ceil(moveDist / 0.015))) : 1;
+    const timeSteps = Math.max(1, Math.ceil(duration / 0.0185));
+    const substeps = pour.active ? Math.min(4, Math.max(timeSteps, Math.ceil(moveDist / 0.015))) : timeSteps;
     const subDt = duration / substeps;
 
     for (let s = 0; s < substeps; s++) {
@@ -340,27 +344,60 @@ export class MilkFluidEngine {
     const cupR = MUG_LAYOUT.simCupRadius;
     const [simU, simV] = this.cupToSimUv(pour.cx, pour.cy);
 
-    const isPouring = pour.active && pour.flow > 0.02;
+    // Stop depositing foam or displacing surface at the relocating cursor as soon as the pour gesture releases!
+    const isPouring = pour.active && !pour.releasing && pour.flow > 0.02;
     const floatFactor = isPouring
       ? this.computeFloatFactor(pour.height, pour.flow)
       : 0;
     const diveFactor = 1.0 - floatFactor;
     const headU = pour.headingX;
     const headV = -pour.headingY;
-    const moveU = pour.vx * cupR;
-    const moveV = -pour.vy * cupR;
+    // Suppress residual repositioning cursor velocity during the first ~55ms of a brand-new pour stroke
+    // so jumping across the cup to start a new petal/heart never injects tangential sweep drift!
+    const strokeRamp = isPouring && pour.streamAge != null ? Math.min(1, pour.streamAge / 0.055) : 1;
+    const moveU = pour.vx * cupR * strokeRamp;
+    const moveV = -pour.vy * cupR * strokeRamp;
     const moveSpeed = Math.hypot(moveU, moveV);
     const axialSpeed = moveU * headU + moveV * headV;
     const forwardPush = Math.max(0, axialSpeed);
-    const lateralSpeed = Math.abs(moveU * -headV + moveV * headU);
-    // Holding STILL = 0 (100% centered symmetric Dot & Heart circle!).
-    // Pushing forward (Tulip stacks) OR wiggling side-to-side (Rosetta / Swan / Butterfly wings) = 1:
-    // engages the forward wrapping spout jet so every swing curls forward & pulls crisp caramel veins between leaves!
-    const motionEngage = Math.min(1.0, Math.max(forwardPush * 5.2, lateralSpeed * 2.8));
-    // Retain lateral momentum through reversals, decay between pours.
-    const sweep = isPouring ? Math.min(1, lateralSpeed / 0.38) * floatFactor : 0;
-    this.swing += (sweep - this.swing) * (1 - Math.exp(-dt * (sweep > this.swing ? 48 : 7)));
-    const sheet = Math.min(1, this.swing * 1.11) * Math.min(1, Math.max(0, (pour.flow - 0.43) / 0.24));
+    const signedLat = moveU * -headV + moveV * headU;
+    const lateralSpeed = Math.abs(signedLat);
+
+    // Track positive and negative lateral sweeps separately within a single active pour stroke!
+    // Clearing on release/pause ensures jumping between separate petals (Daisy, Butterfly, Phoenix)
+    // NEVER leaks fake oscillation across strokes, while continuous wrist wiggles (Rosetta, Swan) lock in immediately!
+    const activeStroke = isPouring && !pour.releasing;
+    if (activeStroke) {
+      this.latPos = Math.max(Math.max(0, signedLat), this.latPos * Math.exp(-dt * 6.0));
+      this.latNeg = Math.max(Math.max(0, -signedLat), this.latNeg * Math.exp(-dt * 6.0));
+    } else {
+      this.latPos = 0;
+      this.latNeg = 0;
+    }
+    const oscLatSpeed = 2.0 * Math.sqrt(this.latPos * this.latNeg);
+    const sweep = activeStroke ? Math.min(1, oscLatSpeed / 0.36) * floatFactor : 0;
+    this.swing += (sweep - this.swing) * (1 - Math.exp(-dt * (sweep > this.swing ? 48 : 9)));
+    const sheet = Math.min(1, this.swing * 1.12) * Math.min(1, Math.max(0, (pour.flow - 0.43) / 0.24));
+
+    // Align directional jet with pitcher heading during oscillatory wiggles, or with actual stroke direction
+    // during non-wiggle strokes so radial Daisy petals, Butterfly wings & Phoenix feathers are 100% direction-symmetric!
+    const moveDirU = moveSpeed > 0.025 ? moveU / moveSpeed : headU;
+    const moveDirV = moveSpeed > 0.025 ? moveV / moveSpeed : headV;
+    const rawDirU = headU * sheet + moveDirU * (1 - sheet);
+    const rawDirV = headV * sheet + moveDirV * (1 - sheet);
+    const dirLen = Math.hypot(rawDirU, rawDirV) || 1;
+    const jetDirU = rawDirU / dirLen;
+    const jetDirV = rawDirV / dirLen;
+
+    // Deliberate axial Tulip stack push (slow forward push along pitcher axis, moveSpeed ~0.04..0.12 UV/s)
+    // vs faster radial/diagonal petal & feather pulls (Daisy ~0.16, Butterfly ~0.17, Phoenix ~0.68):
+    const axialAlign = Math.max(0, forwardPush / Math.max(moveSpeed, 1e-4));
+    const tulipPushGate =
+      activeStroke && forwardPush > 0.015
+        ? Math.pow(axialAlign, 2.0) * Math.exp(-Math.pow(Math.max(0, moveSpeed - 0.095) / 0.045, 2)) * (1 - sheet)
+        : 0;
+    const glideEngage = activeStroke ? Math.min(1, moveSpeed * 2.4) * 0.35 * (1 - sheet) : 0;
+    const motionEngage = Math.min(1.0, Math.max(forwardPush * 5.2 * tulipPushGate, glideEngage, oscLatSpeed * 2.8));
     const flowPush = Math.pow(Math.max(0, pour.flow), 1.75);
     // Late-pour pitcher foam stratification (78-98% fill): slightly drier, stiffer surface so final dots & lines sit put!
     const lateT = Math.max(0, Math.min(1, ((pour.fillLevel ?? 0.5) - 0.78) / 0.20));
@@ -401,11 +438,15 @@ export class MilkFluidEngine {
       // Pushing forward (Tulip) OR wiggling sideways (Rosetta/Swan/Butterfly wings) at medium/heavy flow engages
       // the forward wrapping jet so each ribbon pushes ahead & separates cleanly with crisp golden caramel veins!
       const flowJetGate = Math.pow(pour.flow, 1.35);
-      const jetMag = (phy.streamMomentum * 0.25 * flowPush + 0.28 * motionEngage * (1 - sheet) * flowJetGate) * floatFactor * dt * 3.85;
-
+      const restJet = phy.streamMomentum * 0.25 * flowPush;
+      const strokeJet = 0.28 * motionEngage * (1 - sheet) * flowJetGate;
       gl.uniform2f(p.uniforms.uTargetVel, targetVelU, targetVelV);
       gl.uniform1f(p.uniforms.uDragBlend, dragBlend);
-      gl.uniform2f(p.uniforms.uJetForce, headU * jetMag, headV * jetMag);
+      gl.uniform2f(
+        p.uniforms.uJetForce,
+        (headU * restJet + jetDirU * strokeJet) * floatFactor * dt * 3.85,
+        (headV * restJet + jetDirV * strokeJet) * floatFactor * dt * 3.85
+      );
       gl.uniform1f(p.uniforms.uRadius, velRadius);
       gl.uniform1f(p.uniforms.uSharpWake, diveFactor);
       gl.uniform1f(p.uniforms.uCupRadius, cupR);
@@ -461,26 +502,32 @@ export class MilkFluidEngine {
       // On HIGH moving cuts: place the plunging downward sink slightly ahead of the stream (+0.008 * moveDir)
       // so it swallows the 2D pressure bow wave and pulls crema cleanly inward to sharpen the exiting Heart tip!
       const pushFrac = motionEngage * Math.pow(Math.max(0, pour.flow), 1.25);
-      const bloomOffset = 0.026 * floatFactor * pushFrac;
-      const moveDirU = moveSpeed > 0.04 ? moveU / moveSpeed : 0.0;
-      const moveDirV = moveSpeed > 0.04 ? moveV / moveSpeed : 0.0;
+      const bloomOffset = (0.024 * tulipPushGate + 0.012 * (1 - tulipPushGate)) * floatFactor * pushFrac;
+      const cutDirU = moveSpeed > 0.04 ? moveU / moveSpeed : 0.0;
+      const cutDirV = moveSpeed > 0.04 ? moveV / moveSpeed : 0.0;
       const cutLeadOffset = 0.012 * diveFactor * Math.min(1.0, moveSpeed * 4.0);
       gl.uniform2f(
         pDiv.uniforms.uPourPoint,
-        simU + headU * bloomOffset + moveDirU * cutLeadOffset,
-        simV + headV * bloomOffset + moveDirV * cutLeadOffset
+        simU + jetDirU * bloomOffset + cutDirU * cutLeadOffset,
+        simV + jetDirV * bloomOffset + cutDirV * cutLeadOffset
       );
 
       // Low pour: Non-linear volumetric bloom (∝ flow^1.75 * lateStiffness)!
-      // When rapidly wiggling sideways (Rosetta), slightly moderate radial expansion so ribs stay crisp & veined!
       // High pour: Strong wide stationary hydrodynamic sink (-sink) visibly shrinks white blobs;
       // on fast cuts, balanced leading sink cancels 2D bow-wave widening without pinching the tip into a string!
       let expandAmp = 0.0;
       let expandSigma = phy.pourRadius * 1.4;
       if (isPouring) {
-        const wiggleTrim = (1 - sheet) * (1 + 0.85 * motionEngage);
+        const retreatBoost = Math.min(1, Math.max(0, -axialSpeed * 5.5)) * sheet;
+        const tulipBoost = Math.min(1, forwardPush * 5.2) * tulipPushGate;
+        // Moderate-speed non-wiggle petal pulls (Daisy ~0.16, Butterfly ~0.17) stay plump, while fast feather/fold
+        // sweeps (Phoenix ~0.68, Swan fold ~0.70) trim radial bloom so adjacent feathers stay slender & separated!
+        const slowPetalWindow = Math.exp(-Math.pow(Math.max(0, moveSpeed - 0.16) / 0.12, 2));
+        const fastFeatherTrim = 1 - 0.34 * Math.min(1, Math.max(0, (moveSpeed - 0.30) / 0.26)) * (1 - sheet);
+        const petalFullness = (1 + 1.05 * glideEngage * slowPetalWindow * (1 - tulipPushGate)) * fastFeatherTrim;
+        const wiggleTrim = (1 - sheet * (0.92 - 0.28 * retreatBoost)) * (1 + 0.85 * tulipBoost) * petalFullness;
         const posBloom =
-          phy.expansionPush * flowPush * floatFactor * lateExpandScale * wiggleTrim * this.velocity.texelSizeX * 7.8;
+          phy.expansionPush * flowPush * floatFactor * lateExpandScale * wiggleTrim * this.velocity.texelSizeX * 8.65;
         const negPlunge =
           -phy.expansionPush *
           pour.flow *
@@ -505,6 +552,7 @@ export class MilkFluidEngine {
       const pPress = this.progs.pressure;
       gl.useProgram(pPress.program);
       gl.uniform1i(pPress.uniforms.uDivergence, this.divergence.attach(2));
+      gl.uniform1i(pPress.uniforms.uDye, this.dye.read.attach(3));
       gl.uniform2f(pPress.uniforms.uTexelSize, this.velocity.texelSizeX, this.velocity.texelSizeY);
       gl.uniform1f(pPress.uniforms.uCupRadius, cupR);
       // Every pass uses the same viewport and geometry. Bind each
@@ -548,15 +596,16 @@ export class MilkFluidEngine {
       this.velocity.swap();
     }
 
-    const push = Math.min(1, forwardPush * 10) * (1 - sheet) * floatFactor;
-    const offset = phy.pourRadius * (1.45 * sheet + 2.1 * push);
+    // Pure radial 1/r surface source behind slow axial Tulip pushes (uJetDir = 0 on straight pushes so outer drops
+    // wrap into broad bowls WITHOUT curling Drop 2's flanks backward into Drop 3's crema gap!);
+    // full counter-rotating flank eddies during oscillatory Rosetta/Swan wiggles (sheet > 0).
+    const push = Math.min(1, forwardPush * 10) * tulipPushGate * floatFactor;
+    const offset = phy.pourRadius * (1.45 * sheet + 2.15 * push);
     const sourceU = simU - headU * offset;
     const sourceV = simV - headV * offset;
     const core = phy.pourRadius * 1.12;
-    // A retreating spout feeds a longer ribbon. Less of the incoming
-    // milk drives the existing surface forward than during a fixed wiggle.
     const retreat = Math.min(1, Math.max(0, -axialSpeed * 6)) * sheet;
-    const surfaceFlow = sheet * 0.022 * (1 - 0.33 * retreat) + push * 0.008;
+    const surfaceFlow = sheet * 0.0205 * (1 - 0.22 * retreat) + push * 0.010;
     const flux = surfaceFlow * flowPush * floatFactor * phy.expansionPush * lateExpandScale;
     const curl = sheet * Math.min(1, Math.max(0, (pour.flow - 0.61) / 0.18));
     let transport = this.velocity.read;
@@ -566,6 +615,7 @@ export class MilkFluidEngine {
       gl.uniform1i(p.uniforms.uVelocity, transport.attach(0));
       gl.uniform2f(p.uniforms.uSourcePoint, sourceU, sourceV);
       gl.uniform2f(p.uniforms.uJetDir, headU * curl, headV * curl);
+      gl.uniform2f(p.uniforms.uPushDir, headU * push, headV * push);
       gl.uniform1f(p.uniforms.uCore, core);
       gl.uniform1f(p.uniforms.uFlux, flux);
       gl.uniform1f(p.uniforms.uCupRadius, cupR);
@@ -608,28 +658,22 @@ export class MilkFluidEngine {
       gl.uniform1i(pDye.uniforms.uDye, this.dye.read.attach(0));
       gl.uniform2f(pDye.uniforms.uSourcePoint, sourceU, sourceV);
       gl.uniform1f(pDye.uniforms.uCore, core * 0.62);
-      gl.uniform1f(pDye.uniforms.uDilution, flux * dt * sheet * 2.0);
-      const dyeOffset = 0.012 * floatFactor * motionEngage * Math.pow(pour.flow, 1.25);
-      gl.uniform2f(pDye.uniforms.uPoint, simU + headU * dyeOffset, simV + headV * dyeOffset);
-      // True mass-conservation speed-thinning + flow-rate width scaling:
-      // - Stationary low pour = plump Dot / Heart base / Butterfly dome (~0.028 UV)
-      // - Stationary trickle = crisp tiny accent dot (~0.020 UV)
-      // - Gliding trickle = vivid solid opaque hairline for Swan necks & Butterfly antennae (~0.013 UV)
-      // - Rapid lateral Rosetta wiggle = crisp thin ~0.012 UV ribs leaving clean golden crema veins between leaves!
-      // Lateral stretching thins the ribbon most where the returning flow
-      // is strongest. Preserve a wider trace for low-flow drawing strokes.
-      const stretch = 0.02 * sheet + 0.075 * curl * curl;
+      gl.uniform1f(pDye.uniforms.uDilution, flux * dt * sheet * 1.25);
+      const dyeOffset = (0.012 * tulipPushGate + 0.005 * (1 - tulipPushGate)) * floatFactor * motionEngage * Math.pow(pour.flow, 1.25);
+      gl.uniform2f(pDye.uniforms.uPoint, simU + jetDirU * dyeOffset, simV + jetDirV * dyeOffset);
+      // True mass-conservation speed-thinning + turning-point lobe fullness:
+      // Keep slow non-wiggle petal glides (Daisy, Butterfly) plump, thinning primarily on rapid wiggles & fast feather/line sweeps!
+      const stretch = 0.018 * sheet + 0.062 * curl * curl;
       const trickle = 0.65 * Math.max(0, 1 - pour.flow / 0.55);
       const flowR = (0.38 + 0.50 * Math.pow(pour.flow, 0.76)) * (1 - stretch + trickle);
+      const fastGlide = Math.max(sheet, Math.min(1, Math.max(0, (moveSpeed - 0.22) / 0.30)));
       const speedThin = 1.0 / Math.sqrt(1.0 + moveSpeed * 1.95);
-      const thinning = (0.40 - 0.25 * retreat) * floatFactor * (1 - speedThin);
+      const thinning = (0.14 + (0.28 - 0.24 * retreat) * fastGlide) * floatFactor * (1 - speedThin);
       const foamRadius = phy.pourRadius * flowR * (0.76 + 0.24 * floatFactor) * (1 - thinning);
       gl.uniform1f(pDye.uniforms.uRadius, foamRadius);
       gl.uniform1f(pDye.uniforms.uFloatFactor, floatFactor);
-      // Opaque microfoam on contact for low pours (scaled cleanly so crisp edges stay sharp without bloating);
-      // high-pour subduction intensity scales cleanly with pour.flow.
       const contact = Math.min(1, pour.flow / 0.25);
-      const deposition = contact * (1.45 + 3.5 * Math.min(1,moveSpeed*3) + 4 * sheet);
+      const deposition = contact * (1.62 + 3.30 * Math.min(1, moveSpeed * 2.9) + 3.90 * sheet);
       const depositFlow = pour.flow * 1.35 * diveFactor + deposition * floatFactor;
       gl.uniform1f(pDye.uniforms.uVolume, this.addedFill(dt, pour));
       gl.uniform1f(pDye.uniforms.uFlowAmount, depositFlow * dt * 2.65);

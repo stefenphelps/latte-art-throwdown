@@ -209,6 +209,15 @@ export class PitcherController {
         return;
       }
       if (this._activePointerId !== null && e.pointerId !== this._activePointerId) return;
+      if (
+        this.mode === 'pointer' &&
+        !this._drag &&
+        !this._isRotatingCup &&
+        e.pointerType !== 'touch' &&
+        Number.isFinite(e.clientX)
+      ) {
+        this._updatePointerCoords(e);
+      }
       this._clearGesture();
       this.onStateChange();
     };
@@ -500,6 +509,7 @@ export class PitcherController {
       this.height = this.targetHeight = pose.height;
     }
     let desiredFlow = 0;
+    const wasPouring = this.isPouring;
 
     if (this.mode === 'gyro' && this.gyroActive) {
       const pitch = pose ? pose.pitch ?? 0 : this.motion.pitch;
@@ -529,10 +539,15 @@ export class PitcherController {
       combinedY *= 0.86 / combR;
     }
 
-    const posFollow = this.gyroActive ? 1 : 1 - Math.exp(-26 * safeDt);
+    const posFollow = this.gyroActive ? 1 : 1 - Math.exp(-(this.isPouring ? 26 : 42) * safeDt);
     this.cx += (combinedX - this.cx) * posFollow;
     this.cy += (combinedY - this.cy) * posFollow;
 
+    // Moving a dry pitcher through the air before starting a new pour imparts no momentum to the coffee.
+    if (!wasPouring && this.isPouring && this.flow === 0) {
+      this.vx = 0;
+      this.vy = 0;
+    }
     const rawVx = (this.cx - this.prevCx) / safeDt;
     const rawVy = (this.cy - this.prevCy) / safeDt;
     const velSmooth = 1 - Math.exp(-22 * safeDt);

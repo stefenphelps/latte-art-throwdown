@@ -97,12 +97,13 @@ void main() {
     if (uSharpWake > 0.05 && speedT > 0.02) {
       vec2 dir = uTargetVel / speedT;
       vec2 perp = vec2(-dir.y, dir.x);
-      // Extend the trailing wake so a high cut draws the leading edge inward.
-      float wakeLen = 0.055 * uSharpWake;
+      // Balanced trailing wake (0.048): carves a 22-26% Heart V-cleft & 45-60° Rosetta V-chevrons
+      // while keeping Tulip bowls broad and rounded.
+      float wakeLen = 0.048 * uSharpWake;
       float along = clamp(dot(diff, -dir), 0.0, wakeLen);
       vec2 closest = uPoint - dir * along;
       vec2 wDiff = vUv - closest;
-      float taper = mix(0.70, 1.00, along / max(wakeLen, 1e-4));
+      float taper = mix(0.69, 1.00, along / max(wakeLen, 1e-4));
       dist2 = dot(wDiff, wDiff) / (taper * taper);
 
       // Balanced transverse inward pinch (0.58): cancels 2D bow-wave widening & sharpens the exiting Heart
@@ -353,6 +354,7 @@ out vec4 fragColor;
 
 uniform sampler2D uPressure;
 uniform sampler2D uDivergence;
+uniform sampler2D uDye;
 uniform vec2 uTexelSize;
 uniform float uCupRadius;
 
@@ -376,7 +378,13 @@ void main() {
   float T = length(uvT - 0.5) < uCupRadius ? texture(uPressure, uvT).x : C;
 
   float rhs = texture(uDivergence, vUv).x;
-  float p = (L + R + B + T - rhs) * 0.25;
+  float foam = texture(uDye, vUv).r;
+  // 2.5D buoyant microfoam raft over 3D espresso bath:
+  // Buoyant surface microfoam (foam -> 1) cannot sink, transmitting 2D bloom pressure almost unscreened (0.0008);
+  // open espresso/crema (foam -> 0) subducts freely downward into the 3D bulk bath (0.0135, Λ ≈ 8.6 cells),
+  // preventing separate Daisy petals, Twin Hearts, or Paw toes from shoving finished petals across crema gaps!
+  float screen = mix(0.0135, 0.0008, smoothstep(0.08, 0.48, foam));
+  float p = (L + R + B + T - rhs) / (4.0 + screen);
   fragColor = vec4(p, 0.0, 0.0, 1.0);
 }
 `;
@@ -468,26 +476,29 @@ uniform sampler2D uVelocity;
 uniform vec2 uSourcePoint;
 uniform float uFlux;
 uniform vec2 uJetDir;
+uniform vec2 uPushDir;
 uniform float uCore;
 uniform float uCupRadius;
 
 void main() {
   vec2 d = vUv - uSourcePoint;
-  float wall = 1.0 - smoothstep(0.75, 1.0, length(vUv - 0.5) / uCupRadius);
+  float wall = 1.0 - smoothstep(0.68, 0.95, length(vUv - 0.5) / uCupRadius);
 
   // Return flow on the flanks of the spreading jet. Counter-rotating
   // eddies carry the outer edges back around the advancing stream.
   vec2 side = vec2(-uJetDir.y, uJetDir.x);
   float across = dot(d, side);
   float along = dot(d, uJetDir);
-  float width = 0.16;
+  float width = 0.164;
   float envelope = exp(-dot(d,d) / (2.0*width*width));
-  // A swinging jet spreads more along the pour than across it.
-  // uJetDir fades to zero for a straight push, restoring radial spread.
-  vec2 spread = d + 0.30 * (uJetDir * along - side * across);
+  // Swinging Rosetta/Swan jet spreads along the pour & curls outer fronds ~200-220°;
+  // straight axial Tulip push (uPushDir) widens bowls laterally without back-curling into trailing crema gaps!
+  vec2 pSide = vec2(-uPushDir.y, uPushDir.x);
+  float pAcross = dot(d, pSide);
+  vec2 spread = d + 0.28 * (uJetDir * along - side * across) + 0.36 * pSide * pAcross;
   vec2 radial = spread * (uFlux * wall / (dot(d,d) + uCore*uCore));
-  vec2 circulation = side * (across * along * 0.7) - uJetDir * (across * across);
-  radial += circulation * (wall * uFlux * envelope * 545.0);
+  vec2 circulation = side * (across * along * 0.71) - uJetDir * (across * across);
+  radial += circulation * (wall * uFlux * envelope * 505.0);
   fragColor = vec4(texture(uVelocity, vUv).xy + radial, 0.0, 1.0);
 }
 `;
@@ -525,11 +536,12 @@ void main() {
 
   vec4 val = texture(uSource, prevUv);
   if (uIsVelocity > 0.5) {
-    // Exponential settling damping + pseudo-yield-stress rest damping on thick microfoam
+    // Exponential settling damping + Herschel-Bulkley microfoam yield-stress cohesion at low residual speeds
+    // (locks settled Daisy petals, Paw toes & Twin Hearts against weak far-field creep without resisting active cuts!)
     float speed = length(val.xy);
     float foam = texture(uDye, vUv).r;
     float settleBoost = mix(1.85, 1.0, smoothstep(0.0, 0.06, speed));
-    float foamRest = 1.0 + foam * 0.16 * smoothstep(0.09, 0.005, speed);
+    float foamRest = 1.0 + foam * 1.25 * smoothstep(0.085, 0.006, speed);
     val.xy *= exp(-uDamping * settleBoost * foamRest * abs(uDt));
   }
   fragColor = val;
