@@ -2,7 +2,7 @@
 // Now that the 3D mug, 3D brushed stainless-steel barista pitcher, 3D gravity milk inside the pitcher,
 // and 3D parabolic milk stream are ALL raymarched in WebGL2, this overlay ONLY renders:
 // - Optional subtle 3D-projected Ghost Target Guide lying flat on the coffee surface
-// - Tiny subtle aim dot when not pouring
+// - Projected landing reticle
 
 import { cupLocalToViewportNorm, cupScreenToViewportNorm } from './cup3d.js';
 
@@ -60,29 +60,31 @@ export class OverlayRenderer {
       ctx.restore();
     }
 
-    // 2. Subtle aim indicator on the coffee surface when not pouring
-    if (!pour.active) {
-      const screenCx = pour.screenCx ?? pour.cx;
-      const screenCy = pour.screenCy ?? pour.cy;
-      const [impNx, impNy] = cupScreenToViewportNorm(screenCx, screenCy, this.cssW, this.cssH, fillLevel);
-      const [impX, impY] = this.viewportNormToPx(impNx, impNy);
-      const refSize = Math.min(stageW, stageH) * 0.62;
-      const isFloating = floatFactor > 0.45;
-      const flowSetting = Math.max(0.18, Math.min(1.0, pour.flowSetting ?? 0.76));
-      const baseR = (0.0055 + 0.0105 * flowSetting) * refSize;
-
-      ctx.save();
-      ctx.beginPath();
-      ctx.ellipse(impX, impY, baseR, baseR * 0.62, 0, 0, Math.PI * 2);
-      ctx.strokeStyle = isFloating
-        ? 'rgba(255, 248, 236, 0.42)'
-        : 'rgba(240, 178, 114, 0.42)';
-      ctx.lineWidth = Math.max(1.2, refSize * 0.0024);
-      if (!isFloating) {
-        ctx.setLineDash([refSize * 0.007, refSize * 0.006]);
-      }
-      ctx.stroke();
-      ctx.restore();
+    // Project the same surface point used by the stream, including in tip view.
+    const [nx,ny] = cupScreenToViewportNorm(pour.screenCx ?? pour.cx, pour.screenCy ?? pour.cy,
+      this.cssW, this.cssH, fillLevel);
+    const radius = pour.active ? 11 + 6*pour.flow : 11;
+    ctx.save();
+    ctx.translate(nx*stageW, ny*stageH);
+    ctx.scale(this.dpr,this.dpr);
+    ctx.globalAlpha = pour.active ? 0.68 : 0.96;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i=0; i<4; i++) {
+      const angle = i*Math.PI/2;
+      ctx.moveTo(radius*Math.cos(angle+0.24),radius*Math.sin(angle+0.24));
+      ctx.arc(0,0,radius,angle+0.24,angle+Math.PI/2-0.24);
     }
+    if (!pour.active) {
+      ctx.moveTo(1.6,0);
+      ctx.arc(0,0,1.6,0,Math.PI*2);
+    }
+    ctx.strokeStyle = '#40231eba';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.strokeStyle = floatFactor > 0.45 ? '#fffdf1' : '#ffdc83';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.restore();
   }
 }

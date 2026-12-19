@@ -19,7 +19,8 @@ import {
   drawSnapshotAsLatte,
   scoreLatteArt,
 } from './scoring.js';
-import { ProgressionStore, renderWorldMap } from './worldMap.js';
+import { setupSound, pourSound, sound } from './sound.js';
+import { ProgressionStore, setupCasting, renderWorldMap } from './worldMap.js';
 
 const physics = { ...DEFAULT_PHYSICS };
 const progress = new ProgressionStore();
@@ -98,7 +99,11 @@ try {
 }
 
 const phone = navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
-let preferMotion = phone && !new URLSearchParams(location.search).has('bench');
+const ar = window.webkit?.messageHandlers?.worldTracking;
+const trackingInfo = document.getElementById('trackingInfo');
+const trackingHint = document.getElementById('trackingHint');
+const centerWorld = document.getElementById('centerWorld');
+let preferMotion = (ar || phone) && !new URLSearchParams(location.search).has('bench');
 const heightControl = document.getElementById('touchHeight');
 const heightRange = document.getElementById('heightRange');
 const heightValue = document.getElementById('heightValue');
@@ -144,8 +149,9 @@ function showMapToast(msg) {
   }, 2400);
 }
 
-function refreshWorldMap() {
+function refreshWorldMap(journey) {
   renderWorldMap({
+    journey,
     containerEl: worldMapScroll,
     totalStarsEl: mapTotalStars,
     progress,
@@ -156,9 +162,40 @@ function refreshWorldMap() {
   });
 }
 
-function showWorldMap() {
-  activeView = 'map';
+function stopMotion() {
+  if (pitcher.world) ar.postMessage('stop');
   pitcher.disableGyroMode();
+}
+
+function startWorld() {
+  preferMotion = true;
+  pitcher.enableWorldMode();
+  ar.postMessage('start');
+}
+
+if (ar) {
+  btnMode.title = 'Switch AR tracking / touch';
+  window.cremaPose = data => {
+    if (!pitcher.world) return;
+    if (Array.isArray(data) || data === 'limited') {
+      pitcher.world.receive(data, performance.now());
+      return;
+    }
+    preferMotion = false;
+    stopMotion();
+    controlWhisper.classList.remove('faded');
+    controlWhisper.textContent = data === 'denied'
+      ? 'Enable Camera in Settings for AR. Drag to pour with touch.'
+      : 'AR tracking unavailable. Drag to pour with touch.';
+  };
+}
+
+function showWorldMap() {
+  pourSound(0);
+  mapView.inert = !document.getElementById('casting').hidden;
+  document.body.classList.remove('playing');
+  activeView = 'map';
+  stopMotion();
   gyroModal.hidden = true;
   scoreModal.hidden = true;
   physicsDrawer.hidden = true;
@@ -169,6 +206,9 @@ function showWorldMap() {
 }
 
 function openLevel(level) {
+  document.getElementById('casting').hidden = true;
+  document.body.classList.add('playing');
+  sound('enter');
   currentLevel = level;
   pitcher.cupAngle = pitcher.targetCupAngle = level.startAngle ?? 0;
   activeView = 'game';
@@ -176,7 +216,10 @@ function openLevel(level) {
   gameView.hidden = false;
   btnGuide.hidden = !level.scored;
   resetCup();
-  if (preferMotion && !pitcher.gyroActive) void pitcher.enableGyroMode();
+  if (preferMotion && !pitcher.gyroActive) {
+    if (ar) startWorld();
+    else void pitcher.enableGyroMode();
+  }
   requestAnimationFrame(resizeCanvases);
 }
 
@@ -308,15 +351,22 @@ function syncPhysicsSlidersUI() {
 function syncControlUI() {
   const isGyro = pitcher.mode === 'gyro';
   btnMode.classList.toggle('active', isGyro);
-  modeIconEl.textContent = isGyro ? '📱' : '☝';
+  trackingInfo.hidden = !pitcher.world;
+  heightControl.querySelector('.height-options').hidden = !!pitcher.world;
+  modeIconEl.textContent = pitcher.world ? 'AR' : isGyro ? '📱' : '☝';
   btnCalibrate.hidden = !isGyro;
   heightControl.hidden = !phone && !isGyro;
   heightRange.value = pitcher.baseHeightSetting;
+  document.getElementById('touchFlow').hidden = !phone || isGyro;
+  document.getElementById('flowRange').value = pitcher.desktopFlowSetting;
+  document.getElementById('cupDegrees').value = pitcher.getCupAngleDeg() + '°';
   document.getElementById('aimMap').hidden = !isGyro;
   for (const el of [cameraPresetRowEl, cameraSlidersEl, document.getElementById('cameraTitle')]) {
     el.hidden = isGyro;
   }
-  if (isGyro) {
+  if (pitcher.world) {
+    controlWhisper.textContent = 'Move to aim · Lower to draw · Lift to cut · Tilt forward to pour';
+  } else if (isGyro) {
     controlWhisper.textContent = 'Drag to aim · Tilt forward to pour · Foam to draw · Lift to cut';
   } else if (phone) {
     controlWhisper.textContent = 'Drag to pour · Lower the height for white foam';
@@ -377,6 +427,17 @@ function serveCup() {
   const snapshot = engine.sampleSurface();
   const result = scoreLatteArt(snapshot, currentLevel, fillLevel);
   progress.recordStars(currentLevel.id, result.stars);
+  sound(result.passed ? 'win' : 'locked');
+  if (result.passed && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    scoreStarsEl.animate([{transform:'scale(.4) rotate(-6deg)'},{transform:'scale(1.22)'},{transform:'none'}],{duration:550});
+    for (let i=0;i<24;i++) {
+      const piece = document.createElement('i');
+      piece.className = 'confetti';
+      piece.style.background = ['#f7bf52','#f67b65','#6ac6ad'][i%3];
+      scoreModal.append(piece);
+      piece.animate([{transform:'none'}, {transform:`translate(${Math.cos(i*2.4)*43}vw, ${Math.sin(i*2.4)*36}vh) rotate(460deg)`,opacity:0}], {duration:820+i*15}).onfinish = ()=>piece.remove();
+    }
+  }
 
   const nextLvl = getNextCampaignLevel();
   const nextUnlocked = nextLvl && result.passed;
@@ -441,7 +502,10 @@ for (const [id, height] of [['dipLow', 0.06], ['liftHigh', 0.84]]) {
 btnMode.addEventListener('click', () => {
   if (pitcher.mode === 'gyro') {
     preferMotion = false;
-    pitcher.disableGyroMode();
+    stopMotion();
+    controlWhisper.classList.remove('faded');
+  } else if (ar) {
+    startWorld();
   } else {
     gyroModalMsg.textContent = gyroInstructions;
     gyroModal.hidden = false;
@@ -460,9 +524,23 @@ btnCancelGyro.addEventListener('click', () => {
   gyroModal.hidden = true;
 });
 
-btnCalibrate.addEventListener('click', () => {
-  pitcher.calibrateGyro();
-});
+function centerPitcher() {
+  if (pitcher.world) {
+    if (pitcher.world.center(performance.now())) {
+      pitcher.flow = 0;
+      pitcher.isPouring = false;
+    }
+  } else pitcher.calibrateGyro();
+}
+btnCalibrate.addEventListener('click', centerPitcher);
+centerWorld.addEventListener('click', centerPitcher);
+
+const trackingHints = {
+  limited: 'Pour paused. Slowly move the camera over a well-lit, textured surface.',
+  ready: 'Hold your phone upright at a comfortable angle. Set center to start 10 cm above the coffee.',
+  outside: 'Pour paused. Move the dot back inside the cup.',
+  tracking: 'Tracking · Tap ⌖ to recenter',
+};
 
 btnPhysics.addEventListener('click', () => {
   const open = physicsDrawer.hidden;
@@ -475,13 +553,45 @@ btnClosePhysics.addEventListener('click', () => {
   btnPhysics.classList.remove('active');
 });
 
-btnReset.addEventListener('click', resetCup);
+btnReset.addEventListener('click', () => { sound('reset'); resetCup(); });
+document.getElementById('flowRange').addEventListener('input', e => pitcher.setDesktopFlow(+e.target.value));
+for (const button of document.querySelectorAll('[data-turn]')) {
+  const rotate = () => pitcher.rotateCupByDeg(Number(button.dataset.turn));
+  let timer;
+  function stop() { clearTimeout(timer); clearInterval(timer); }
+  button.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    stop();
+    button.setPointerCapture(e.pointerId);
+    sound('turn');
+    rotate();
+    timer = setTimeout(()=>{ timer = setInterval(rotate, 95); }, 340);
+  });
+  for (const event of ['pointerup','pointercancel','lostpointercapture']) button.addEventListener(event, stop);
+  window.addEventListener('blur', stop);
+  button.addEventListener('click', e => { if (e.detail === 0) rotate(); });
+}
 btnServe.addEventListener('click', serveCup);
 btnRetryLevel.addEventListener('click', resetCup);
 btnNextLevel.addEventListener('click', () => {
   const nextLvl = getNextCampaignLevel();
-  if (nextLvl) openLevel(nextLvl);
-  else showWorldMap();
+  if (!nextLvl) return showWorldMap();
+  // Keep the current sensor session while the player travels between cafés.
+  pourSound(0);
+  activeView = 'map';
+  scoreModal.hidden = true;
+  gameView.hidden = true;
+  mapView.hidden = false;
+  mapView.inert = true;
+  document.body.classList.remove('playing');
+  refreshWorldMap({
+    from: CAMPAIGN_LEVELS.indexOf(currentLevel),
+    to: CAMPAIGN_LEVELS.indexOf(nextLvl),
+    arrive() {
+      mapView.inert = false;
+      openLevel(nextLvl);
+    },
+  });
 });
 
 btnCopyConfig.addEventListener('click', async () => {
@@ -544,12 +654,19 @@ function frame(now) {
 
   if (activeView === 'game') {
     if (pitcher.gyroActive && (!gyroModal.hidden || !scoreModal.hidden || !physicsDrawer.hidden)) {
+      pourSound(0);
       // Freeze play while adjusting settings or looking at the result.
       requestAnimationFrame(frame);
       return;
     }
     const pour = pitcher.update(dt, fillLevel);
+    pourSound(pour.active && !document.hidden && scoreModal.hidden ? pour.flow : 0,pour.height);
 
+    if (pour.tracking) {
+      const hint = trackingHints[pour.tracking];
+      if (trackingHint.textContent !== hint) trackingHint.textContent = hint;
+      centerWorld.hidden = pour.tracking !== 'ready';
+    }
     if (!heightControl.hidden) {
       if (pitcher.gyroActive) {
         aimDot.style.left = (50 + 50 * pour.screenCx) + '%';
@@ -570,6 +687,7 @@ function frame(now) {
       fillLevel += engine.addedFill(dt, pour);
       if (fillLevel >= 1.005) {
         fillLevel = 1.015;
+        sound('spill');
         hasOverfilled = true;
         pitcher.locked = true;
         btnServe.hidden = true;
@@ -614,7 +732,7 @@ window.__cremaLab = {
   getState: () => ({
     activeView,
     fillLevel,
-    mode: pitcher.mode,
+    mode: pitcher.world ? 'arkit' : pitcher.mode,
     x: pitcher.cx, y: pitcher.cy,
     height: pitcher.height,
     flow: pitcher.flow,
@@ -674,6 +792,8 @@ window.__cremaLab = {
 // Boot on the World Map (or run temporary ?bench=1 physics benchmark)
 updateCameraFromPhysics(physics);
 buildPhysicsLab();
+setupSound(document.getElementById('soundToggle'));
+setupCasting(refreshWorldMap);
 syncControlUI();
 showWorldMap();
 requestAnimationFrame(frame);

@@ -1,0 +1,57 @@
+// !$*UTF8*$!
+{
+ archiveVersion = 1;
+ classes = {};
+ objectVersion = 56;
+ objects = {
+ A00000000000000000000001 = {isa = PBXProject; buildConfigurationList = A00000000000000000000002; compatibilityVersion = "Xcode 14.0"; developmentRegion = en; knownRegions = (en, Base); mainGroup = A00000000000000000000003; productRefGroup = A00000000000000000000004; projectDirPath = ""; targets = (A00000000000000000000005); };
+ A00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000006,A00000000000000000000007); defaultConfigurationName = Release; };
+ A00000000000000000000003 = {isa = PBXGroup; children = (A00000000000000000000008,A00000000000000000000009,A0000000000000000000000A,A0000000000000000000000B,A00000000000000000000004); sourceTree = "<group>"; };
+ A00000000000000000000004 = {isa = PBXGroup; children = (A0000000000000000000000C); name = Products; sourceTree = "<group>"; };
+ A00000000000000000000005 = {isa = PBXNativeTarget; buildConfigurationList = A0000000000000000000000D; buildPhases = (A0000000000000000000000E,A0000000000000000000000F); buildRules = (); dependencies = (); name = CremaLab; productName = CremaLab; productReference = A0000000000000000000000C; productType = "com.apple.product-type.application"; };
+ A00000000000000000000006 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SWIFT_VERSION = 5.0; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; }; name = Debug; };
+ A00000000000000000000007 = {isa = XCBuildConfiguration; buildSettings = {ALWAYS_SEARCH_USER_PATHS = NO; SDKROOT = iphoneos; IPHONEOS_DEPLOYMENT_TARGET = 16.0; SWIFT_VERSION = 5.0; }; name = Release; };
+ A00000000000000000000008 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CremaLab.swift; sourceTree = "<group>"; };
+ A00000000000000000000009 = {isa = PBXFileReference; lastKnownFileType = text.html; path = ../index.html; sourceTree = "<group>"; };
+ A0000000000000000000000A = {isa = PBXFileReference; lastKnownFileType = text.css; path = ../styles.css; sourceTree = "<group>"; };
+ A0000000000000000000000B = {isa = PBXFileReference; lastKnownFileType = folder; path = ../src; sourceTree = "<group>"; };
+ A0000000000000000000000C = {isa = PBXFileReference; explicitFileType = wrapper.application; path = CremaLab.app; sourceTree = BUILT_PRODUCTS_DIR; };
+ A0000000000000000000000D = {isa = XCConfigurationList; buildConfigurations = (A00000000000000000000010,A00000000000000000000011); defaultConfigurationName = Release; };
+ A0000000000000000000000E = {isa = PBXSourcesBuildPhase; files = (A00000000000000000000012); };
+ A0000000000000000000000F = {isa = PBXResourcesBuildPhase; files = (A00000000000000000000013,A00000000000000000000014,A00000000000000000000015); };
+ A00000000000000000000012 = {isa = PBXBuildFile; fileRef = A00000000000000000000008; };
+ A00000000000000000000013 = {isa = PBXBuildFile; fileRef = A00000000000000000000009; };
+ A00000000000000000000014 = {isa = PBXBuildFile; fileRef = A0000000000000000000000A; };
+ A00000000000000000000015 = {isa = PBXBuildFile; fileRef = A0000000000000000000000B; };
+ A00000000000000000000010 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {
+ CODE_SIGN_STYLE = Automatic;
+ PRODUCT_BUNDLE_IDENTIFIER = com.cremalab.latteart;
+ PRODUCT_NAME = CremaLab;
+ MARKETING_VERSION = 1.0;
+ CURRENT_PROJECT_VERSION = 1;
+ GENERATE_INFOPLIST_FILE = YES;
+ INFOPLIST_KEY_CFBundleDisplayName = "Crema Lab";
+ INFOPLIST_KEY_NSCameraUsageDescription = "Track pitcher position and tilt during a pour using the rear camera. Images stay on your phone.";
+ INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+ INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+ INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+ TARGETED_DEVICE_FAMILY = 1;
+ SUPPORTS_MACCATALYST = NO;
+ }; };
+ A00000000000000000000011 = {isa = XCBuildConfiguration; name = Release; buildSettings = {
+ CODE_SIGN_STYLE = Automatic;
+ PRODUCT_BUNDLE_IDENTIFIER = com.cremalab.latteart;
+ PRODUCT_NAME = CremaLab;
+ MARKETING_VERSION = 1.0;
+ CURRENT_PROJECT_VERSION = 1;
+ GENERATE_INFOPLIST_FILE = YES;
+ INFOPLIST_KEY_CFBundleDisplayName = "Crema Lab";
+ INFOPLIST_KEY_NSCameraUsageDescription = "Track pitcher position and tilt during a pour using the rear camera. Images stay on your phone.";
+ INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+ INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+ INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+ TARGETED_DEVICE_FAMILY = 1;
+ SUPPORTS_MACCATALYST = NO;
+ }; };
+ }; rootObject = A00000000000000000000001;
+}

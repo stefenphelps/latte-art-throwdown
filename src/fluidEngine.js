@@ -633,6 +633,7 @@ uniform vec3 uSpoutWorld;      // 3D V-spout pouring tip of stainless-steel pitc
 uniform bool uTipView;
 uniform float uPitcherTilt;    // Forward pouring tilt of pitcher around +Y (rad)
 uniform float uPitcherMilkZ;   // Horizontal gravity-level milk height inside pitcher
+uniform float uStreamWidth;
 uniform float uPourFlow;       // 0..1
 uniform float uPourHeight;     // 0..1
 uniform float uTime;
@@ -1173,10 +1174,9 @@ vec3 evalStreamBezier(float t) {
 float mapStream(vec3 w) {
   // Stream thickness reflects BOTH height (low cushion vs high thin thread) AND flow rate (trickle vs heavy pour)!
   float lowMix = 1.0 - smoothstep(0.12, 0.65, uPourHeight);
-  float flowW = pow(clamp(uPourFlow, 0.05, 1.0), 0.72);
-  float rTop = mix(0.007 + 0.009 * flowW, 0.011 + 0.036 * flowW, lowMix);
-  if (uTipView) rTop *= 0.52;
-  float rBot = rTop * mix(0.60, 0.94 + 0.14 * flowW, lowMix);
+  float rTop = mix(0.0038, mix(0.033, 0.051, lowMix), uStreamWidth);
+  if (uTipView) rTop *= 0.63;
+  float rBot = rTop * mix(0.63, 0.98, lowMix);
   vec3 prev = evalStreamBezier(0.0);
   float d = 1e5;
   for (int i = 1; i <= 5; i++) {
@@ -2318,6 +2318,7 @@ export class MilkFluidEngine {
     gl.uniform3fv(p.uniforms.uSpoutWorld, p3d.spoutWorld);
     gl.uniform1f(p.uniforms.uPitcherTilt, p3d.pitcherTiltRad);
     gl.uniform1f(p.uniforms.uPitcherMilkZ, p3d.pitcherMilkZ);
+    gl.uniform1f(p.uniforms.uStreamWidth, streamWidth(pour));
     gl.uniform1f(p.uniforms.uPourFlow, pour.active ? pour.flow : 0.0);
     gl.uniform1f(p.uniforms.uPourHeight, pour.height ?? 0.1);
     gl.uniform1f(p.uniforms.uTime, this.time);
@@ -2353,4 +2354,13 @@ export class MilkFluidEngine {
     }
     return { size, data: flipped };
   }
+}
+
+
+// A meniscus forms at the spout before the full stream develops. Only the
+// visible strand ramps up here. The solver already integrates actual flow.
+export function streamWidth({flow, streamAge = 1}) {
+  const t = Math.min(1, streamAge / 0.24);
+  const startup = 0.14 + 0.86 * t*t*(3-2*t);
+  return startup * Math.sqrt(flow * (0.16 + 0.84 * Math.pow(flow, 1.75)));
 }

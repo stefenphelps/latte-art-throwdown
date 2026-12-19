@@ -1,4 +1,6 @@
-// Candy-Crush-style Latte Art World Map & Persistent 5-Star Progression
+import {baristas, sprite, shops, shop, landscape} from './cafeArt.js';
+import {sound} from './sound.js';
+// Café trail and persistent 5-star progression
 // Progression rule: earn >= 3 of 5 stars on Level N to unlock Level N+1!
 
 import { CAMPAIGN_LEVELS } from './levels.js';
@@ -77,146 +79,155 @@ export class ProgressionStore {
   }
 }
 
-/**
- * Renders the winding Candy-Crush-style vertical Café World Map
- * (Level 1 at bottom -> ascending up to Level 5 Swan at the crown!)
- */
-export function renderWorldMap({ containerEl, totalStarsEl, progress, onSelectLevel, onLockedTap }) {
-  totalStarsEl.textContent = `★ ${progress.getTotalStars()} / ${progress.getMaxStars()}`;
-  containerEl.innerHTML = '';
+let selected = 0;
+let previousStop = -1;
+const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const count = CAMPAIGN_LEVELS.length;
-  // Normalized horizontal S-curve positions (percentage of map width) from bottom (Lv 1) to top (Lv 5)
-  const xCoordsPct = [50, 26, 72, 30, 56];
-  const rowGap = 150;
-  const padTop = 76;
-  const padBottom = 86;
-  const mapHeight = padTop + padBottom + (count - 1) * rowGap;
-
-  const canvasWrap = document.createElement('div');
-  canvasWrap.className = 'map-canvas';
-  canvasWrap.style.height = `${mapHeight}px`;
-
-  // Compute node positions (Level 1 at bottom -> Level 5 at top!)
-  const points = CAMPAIGN_LEVELS.map((_, i) => {
-    const xPct = xCoordsPct[i % xCoordsPct.length];
-    const yPx = mapHeight - padBottom - i * rowGap;
-    return { xPct, yPx };
-  });
-
-  // 1. SVG Winding Coffee Trail connecting every level node
-  const svgNS = 'http://www.w3.org/2000/svg';
-  const svg = document.createElementNS(svgNS, 'svg');
-  svg.setAttribute('class', 'map-path-svg');
-  svg.setAttribute('viewBox', `0 0 100 ${mapHeight}`);
-  svg.setAttribute('preserveAspectRatio', 'none');
-
-  for (let i = 0; i < count - 1; i++) {
-    const p1 = points[i];
-    const p2 = points[i + 1];
-    const midY = (p1.yPx + p2.yPx) / 2;
-    const d = `M ${p1.xPct} ${p1.yPx} C ${p1.xPct} ${midY}, ${p2.xPct} ${midY}, ${p2.xPct} ${p2.yPx}`;
-
-    const unlockedNext = progress.isUnlocked(i + 1);
-
-    // Outer road shadow
-    const roadBg = document.createElementNS(svgNS, 'path');
-    roadBg.setAttribute('d', d);
-    roadBg.setAttribute('class', unlockedNext ? 'trail-glow' : 'trail-locked-bg');
-    svg.appendChild(roadBg);
-
-    // Main winding path stroke
-    const road = document.createElementNS(svgNS, 'path');
-    road.setAttribute('d', d);
-    road.setAttribute('class', unlockedNext ? 'trail-unlocked' : 'trail-locked');
-    svg.appendChild(road);
+export function setupCasting(refresh) {
+  const casting = document.getElementById('casting');
+  const change = document.getElementById('changeBarista');
+  const map = document.getElementById('mapView');
+  let saved;
+  try { saved = localStorage.getItem('crema.barista'); } catch {}
+  const index = baristas.findIndex(b=>b.name===saved);
+  if (index >= 0) selected = index;
+  change.innerHTML = sprite(selected);
+  casting.innerHTML = landscape() + `<div class="roster">
+    <div class="eyebrow">★ &nbsp; Crema Lab &nbsp; ★</div>
+    <h1 id="castingTitle">Pick your barista</h1>
+    <p>Five cafés. Five pours. One apron.</p>
+    <div class="auditions">${baristas.map((b,i)=>`
+      <button class="candidate" style="--tint:${b.bg};--delay:${i*-0.48}s">
+        ${sprite(i)}<strong>${b.name}</strong>
+      </button>`).join('')}</div>
+    </div>`;
+  const options = casting.querySelectorAll('.candidate');
+  function show() {
+    map.inert = true;
+    casting.hidden = false;
+    options[selected].focus({preventScroll:true});
   }
-  canvasWrap.appendChild(svg);
+  change.onclick = show;
+  options.forEach((option,i)=>option.onclick = () => {
+    selected = i;
+    try { localStorage.setItem('crema.barista',baristas[i].name); } catch {}
+    sound('pick');
+    change.innerHTML = sprite(i);
+    casting.hidden = true;
+    map.inert = false;
+    previousStop = -1;
+    refresh();
+    change.focus({preventScroll:true});
+  });
+  if (index < 0 && !location.search.includes('bench')) show();
+}
 
-  // 2. Decorative café bean / steam motifs floating subtly on the map
-  const highestUnlocked = progress.getHighestUnlockedIndex();
+const tree = `<svg viewBox="0 0 48 70" aria-hidden="true">
+  <ellipse cx="23" cy="63" rx="22" ry="6" fill="#53795744"/>
+  <g stroke="#375445" stroke-width="2.5" stroke-linejoin="round">
+    <path fill="#b97849" d="M20 50h8v13h-8z"/>
+    <path fill="#3f9874" d="M24 3L5 33H13L2 54Q24 61 46 54L35 33H43Z"/>
+    <path fill="#72b97b" d="M24 3L5 33L19 30L24 34L35 28L43 33Z"/>
+  </g></svg>`;
 
-  // 3. Level Nodes along the winding path
-  CAMPAIGN_LEVELS.forEach((lvl, idx) => {
-    const pt = points[idx];
-    const unlocked = progress.isUnlocked(idx);
-    const stars = progress.getBestStars(lvl.id);
-    const passed = stars >= (lvl.minStarsToPass ?? 3);
-    const isCurrent = unlocked && idx === highestUnlocked && !passed;
-
+export function renderWorldMap({ containerEl, totalStarsEl, progress, onSelectLevel, onLockedTap, journey }) {
+  totalStarsEl.textContent = `★ ${progress.getTotalStars()} / ${progress.getMaxStars()}`;
+  const frontier = progress.getHighestUnlockedIndex();
+  const stage = document.createElement('div');
+  stage.className = 'map-canvas';
+  const gap = 189;
+  const points = CAMPAIGN_LEVELS.map((_,i)=>({x:i%2 ? 72 : 28, y:158+i*gap}));
+  const height = points.at(-1).y+130;
+  stage.style.height = height+'px';
+  const pairs = points.slice(1).map((point,i) => [points[i], point]);
+  stage.innerHTML = landscape() + `<svg class="map-path-svg" viewBox="0 0 100 ${height}" preserveAspectRatio="none" aria-hidden="true">
+    ${pairs.map(([a,b],i)=>{
+      const mid = (a.y+b.y)/2;
+      const d = `M${a.x} ${a.y} C${a.x} ${mid} ${b.x} ${mid} ${b.x} ${b.y}`;
+      return `<path d="${d}" stroke="#ba945a" stroke-width="31"/><path d="${d}" stroke="#ffdf9a" stroke-width="26"/><path d="${d}" stroke="${i<frontier?'#ba7540':'#d9b579'}" stroke-width="3" stroke-dasharray="6 10"/>`;
+    }).join('')}
+    </svg>`;
+  points.forEach(({x,y},i)=>{
+    const other = i%2 ? 23 : 77;
+    const grove = document.createElement('div');
+    grove.className = 'grove';
+    grove.style.cssText = `left:${other}%;top:${y-47}px`;
+    grove.innerHTML = tree + tree + tree;
+    stage.append(grove);
+    const level = CAMPAIGN_LEVELS[i];
+    const open = progress.isUnlocked(i);
+    const stars = progress.getBestStars(level.id);
     const node = document.createElement('button');
-    node.type = 'button';
-    node.className = `map-node ${unlocked ? 'is-unlocked' : 'is-locked'} ${passed ? 'is-passed' : ''} ${isCurrent ? 'is-current' : ''}`;
-    node.style.left = `${pt.xPct}%`;
-    node.style.top = `${pt.yPx}px`;
-    node.dataset.levelId = lvl.id;
-    node.setAttribute('aria-label', `Level ${lvl.number}: ${lvl.name}${unlocked ? '' : ' (Locked)'}`);
-
-    // Miniature ceramic cup preview showing the level's latte art silhouette!
-    const cupDisc = document.createElement('div');
-    cupDisc.className = 'node-cup';
-
-    const thumb = document.createElement('canvas');
-    thumb.width = 96;
-    thumb.height = 96;
-    const mask = buildTargetMask(lvl, 96);
-    drawMaskAsLatte(thumb, mask, 96);
-    cupDisc.appendChild(thumb);
-
-    const numBadge = document.createElement('span');
-    numBadge.className = 'node-num';
-    numBadge.textContent = String(lvl.number);
-    cupDisc.appendChild(numBadge);
-
-    if (!unlocked) {
-      const lockOverlay = document.createElement('div');
-      lockOverlay.className = 'node-lock';
-      lockOverlay.textContent = '🔒';
-      cupDisc.appendChild(lockOverlay);
-    } else if (isCurrent) {
-      const playTag = document.createElement('span');
-      playTag.className = 'node-play-tag';
-      playTag.textContent = 'PLAY';
-      cupDisc.appendChild(playTag);
-    }
-
-    const label = document.createElement('div');
-    label.className = 'node-label';
-    label.innerHTML = `<strong>${lvl.name}</strong>`;
-
-    const starRow = document.createElement('div');
-    starRow.className = 'node-stars';
-    for (let s = 1; s <= 5; s++) {
-      const sp = document.createElement('span');
-      sp.className = s <= stars ? 'star-lit' : 'star-dim';
-      sp.textContent = '★';
-      starRow.appendChild(sp);
-    }
-
-    node.append(cupDisc, label, starRow);
-
-    node.addEventListener('click', () => {
-      if (!unlocked) {
-        node.classList.remove('shake');
-        void node.offsetWidth;
-        node.classList.add('shake');
-        onLockedTap(lvl, CAMPAIGN_LEVELS[idx - 1]);
+    node.className = 'map-node'+(open?'':' is-locked')+(i===frontier?' is-current':'');
+    node.style.cssText = `left:${x}%;top:${y}px`;
+    node.dataset.levelId = level.id;
+    node.setAttribute('aria-label',`Level ${i+1}, ${level.name}, ${shops[i][0]}, ${open?stars+' stars':'locked'}`);
+    node.innerHTML = `${shop(i)}
+      <span class="shop-title">${shops[i][0]}</span>
+      <span class="shop-label"><canvas width="88" height="88"></canvas>
+        <b>${i+1} · ${level.name}</b>
+        <span class="rating">${'★'.repeat(stars)}<span>${'★'.repeat(5-stars)}</span></span>
+      </span>
+      <span class="shop-tag">${open ? (i===frontier?'PLAY':'✓') : 'LOCKED'}</span>`;
+    drawMaskAsLatte(node.querySelector('canvas'),buildTargetMask(level,88),88);
+    node.onclick = () => {
+      if (!open) {
+        sound('locked');
+        if (!reduced()) node.animate([{translate:'0'},{translate:'-6px'},{translate:'6px'},{translate:'0'}],{duration:250});
+        onLockedTap(level,CAMPAIGN_LEVELS[i-1]);
         return;
       }
-      onSelectLevel(lvl);
-    });
-
-    canvasWrap.appendChild(node);
+      previousStop = i;
+      onSelectLevel(level);
+    };
+    stage.appendChild(node);
   });
+  const walker = document.createElement('div');
+  walker.className = 'walker';
+  walker.innerHTML = sprite(selected);
+  stage.appendChild(walker);
+  containerEl.replaceChildren(stage);
 
-  containerEl.appendChild(canvasWrap);
-
-  // Smoothly scroll so the player's current frontier level is centered in view!
-  requestAnimationFrame(() => {
-    const activePt = points[highestUnlocked];
-    if (activePt) {
-      const targetScroll = Math.max(0, activePt.yPx - containerEl.clientHeight * 0.56);
-      containerEl.scrollTo({ top: targetScroll, behavior: 'smooth' });
+  // Follow the same cubic curves as the trail, with a final step beside the door.
+  const destination = journey?.to ?? frontier;
+  const from = journey?.from ?? (previousStop < 0 ? destination-1 : previousStop);
+  const start = Math.min(from,destination);
+  const end = points[destination];
+  const walkTime = (destination-start)*780;
+  const duration = reduced()?0:walkTime+330;
+  const width = stage.clientWidth;
+  const side = end.x<50?1:-1;
+  const scrollToY = y => { containerEl.scrollTop = Math.max(0,y-containerEl.clientHeight*0.52); };
+  let begin, step = -1;
+  function walk(now) {
+    if (!stage.isConnected || containerEl.closest('[hidden]') || (!journey && containerEl.closest('[inert]'))) return;
+    if (begin == null) {
+      begin = now;
+      previousStop = destination;
+      scrollToY(end.y);
     }
-  });
+    const t = duration ? Math.min(1,(now-begin)/duration) : 1;
+    const travel = duration ? Math.min(destination,start+t*duration/780) : destination;
+    const k = Math.min(destination-1,Math.floor(travel));
+    const a = points[k] ?? {x:0,y:158};
+    const b = points[k+1];
+    const u = travel-k;
+    const ease = u*u*(3-2*u);
+    const x = a.x+(b.x-a.x)*ease;
+    const y = a.y+(b.y-a.y)*(u*u*u+1.5*u*(1-u));
+    const doorstep = duration ? Math.max(0,(now-begin-walkTime)/330) : 1;
+    if (journey) scrollToY(y);
+    walker.style.left = x+'%';
+    walker.style.top = (y-24*(1-Math.min(1,doorstep)))+'px';
+    walker.style.marginLeft = side*Math.min(117,width*0.26)*Math.min(1,doorstep)+'px';
+    walker.classList.toggle('walking',t<1);
+    if (t<1) {
+      if (step !== Math.floor((now-begin)/205)) {
+        step = Math.floor((now-begin)/205);
+        sound('step');
+      }
+      requestAnimationFrame(walk);
+    } else journey?.arrive();
+  }
+  requestAnimationFrame(walk);
 }

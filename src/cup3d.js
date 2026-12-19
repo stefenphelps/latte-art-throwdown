@@ -149,7 +149,7 @@ export function getPitcher3DState(pour, fillLevel) {
   // Pitcher pouring tilt forward (+Y) around World +X:
   // Visibly communicates flow rate with zero UI clutter (~30° gentle trickle -> ~58° heavy pour!)
   const restTilt = 8;
-  const pourTilt = 30 + flow * 28;
+  const pourTilt = 30 + (pour.pitchDegrees ?? flow * 28);
   const pitcherTiltRad = ((restTilt + (pourTilt - restTilt) * activeBlend) * Math.PI) / 180;
 
   // Horizontal gravity-leveled steamed milk Z inside the pitcher

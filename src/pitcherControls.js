@@ -7,6 +7,7 @@
 //   - Scroll Wheel or 1 / 2 / 3 (plus Shift=heavy, C/Alt=fine trickle) -> pour flow rate / stream thickness
 //   - Drag mug ceramic rim/handle (or Q / E) -> rotate cup 360°
 // Phone: tilt for flow, drag to aim, select height independently.
+import { WorldMotion } from './worldMotion.js';
 import { PhoneMotion } from './phoneMotion.js';
 
 import { raycastViewportToCoffee } from './cup3d.js';
@@ -19,6 +20,7 @@ export class PitcherController {
     this.onGyroError = callbacks.onGyroError || (() => {});
     this.onFirstPour = callbacks.onFirstPour || (() => {});
 
+    this.streamAge = 0;
     this.mode = 'pointer'; // 'pointer' | 'gyro'
 
     // Smoothed physical spout state in Screen Cup Space [-1..1] (+X right, +Y down)
@@ -82,8 +84,9 @@ export class PitcherController {
     el.addEventListener('contextmenu', (e) => e.preventDefault());
 
     el.addEventListener('pointerdown', (e) => {
+      if (this.world) return;
       // Ignore clicks on floating corner icon buttons
-      if (e.target && e.target.closest && e.target.closest('button, label, input, #touchHeight, aside, .modal-card')) {
+      if (e.target && e.target.closest && e.target.closest('button, label, input, #turnCup, #touchHeight, aside, .modal-card')) {
         return;
       }
       if (this._activePointerId !== null && e.pointerType === 'touch') return;
@@ -126,7 +129,7 @@ export class PitcherController {
 
     el.addEventListener('pointermove', (e) => {
       if (this._activePointerId !== null && this._activePointerId !== e.pointerId) return;
-      if (e.target.closest?.('input, label, #touchHeight')) return;
+      if (e.target.closest?.('button, input, label, #turnCup, #touchHeight')) return;
       if (this._isRotatingCup) {
         const raw = this._eventToRawCupCoords(e);
         const curAngle = Math.atan2(raw.cy, raw.cx);
@@ -197,7 +200,7 @@ export class PitcherController {
     //   Space          -> quick-lift high shortcut
     //   Q / E          -> rotate cup 45° CCW / CW
     window.addEventListener('keydown', (e) => {
-      if (document.activeElement?.tagName === 'INPUT') return;
+      if (this.el.closest?.('[hidden]') || document.activeElement?.tagName === 'INPUT') return;
       if (e.code === 'Space' && !e.repeat) {
         e.preventDefault();
         this._spaceDown = true;
@@ -332,6 +335,15 @@ export class PitcherController {
     this.onStateChange();
   }
 
+  enableWorldMode() {
+    this.world = new WorldMotion();
+    this.mode = 'gyro';
+    this.gyroActive = true;
+    this._wiggleX = 0;
+    this.calibrateGyro();
+    this.onStateChange();
+  }
+
   async enableGyroMode() {
     if (!this.gyroSupported) {
       this.onGyroError('Device orientation sensors are not available on this browser.');
@@ -346,7 +358,6 @@ export class PitcherController {
         this.onGyroError('Orientation permission was declined. Touch controls are still available.');
         return false;
       }
-      this.hasAcceleration = false;
       this.motion = new PhoneMotion();
       window.addEventListener('deviceorientation', this._onDeviceOrientation, true);
       this._gyroTimeout = setTimeout(() => {
@@ -363,6 +374,7 @@ export class PitcherController {
   }
 
   disableGyroMode() {
+    this.world = null;
     this._gyroSession++;
     clearTimeout(this._gyroTimeout);
     window.removeEventListener('deviceorientation', this._onDeviceOrientation, true);
@@ -378,6 +390,7 @@ export class PitcherController {
 
   calibrateGyro() {
     this.motion.reset();
+    this.world?.reset();
     this._pointerDown = false;
     this.isPouring = false;
     this._drag = null;
@@ -405,6 +418,7 @@ export class PitcherController {
     this.vx = 0;
     this.vy = 0;
     this.flow = 0;
+    this.streamAge = 0;
     this.isPouring = false;
     this.desktopFlowSetting = 0.76;
     // Reset to realistic HIGH barista starting posture (~4.8") for fresh espresso shot
@@ -444,12 +458,20 @@ export class PitcherController {
       this._wiggleX += (this._targetWiggleX - this._wiggleX) * (1 - Math.exp(-20 * safeDt));
     }
 
+    const pose = this.world?.read(performance.now());
+    if (pose?.height != null) {
+      this.targetCx = pose.cx;
+      this.targetCy = pose.cy;
+      this.height = this.targetHeight = pose.height;
+    }
     let desiredFlow = 0;
 
     if (this.mode === 'gyro' && this.gyroActive) {
-      const { pitch } = this.motion;
+      const pitch = pose ? pose.pitch ?? 0 : this.motion.pitch;
+      const paused = pose && pose.status !== 'tracking';
+      if (paused) this.flow = 0;
       const tilt = (pitch - 4.5) * this.physics.gyroTiltSensitivity / 27;
-      desiredFlow = this.locked ? 0 : Math.max(0, Math.min(1, tilt));
+      desiredFlow = this.locked || paused ? 0 : Math.max(0, Math.min(1, tilt));
       if (!this.isPouring && desiredFlow > 0.03) this.onFirstPour();
       this.isPouring = !this.locked && desiredFlow > 0.03;
     } else {
@@ -486,6 +508,8 @@ export class PitcherController {
     const flowRateSpeed = desiredFlow > this.flow ? 28 : 48;
     this.flow += (desiredFlow - this.flow) * (1 - Math.exp(-flowRateSpeed * safeDt));
     if (this.flow < 0.012) this.flow = 0;
+    if (this.isPouring) this.streamAge += safeDt;
+    else if (!this.flow) this.streamAge = 0;
 
     // Snappy vertical pitcher height so lifting HIGH immediately cuts & dives with zero stray foam
     this.height += (this.targetHeight - this.height) * (1 - Math.exp(-22 * safeDt));
@@ -512,6 +536,8 @@ export class PitcherController {
 
     return {
       tipView: this.gyroActive,
+      tracking: pose?.status,
+      pitchDegrees: pose?.pitch,
       active: this.flow > 0.015,
       releasing: !this.isPouring && this.flow > 0.015,
       cx: localCx,
@@ -526,6 +552,7 @@ export class PitcherController {
       screenCy: this.cy,
       cupAngle: this.cupAngle,
       flow: this.flow,
+      streamAge: this.streamAge,
       flowSetting: this.desktopFlowSetting,
       height: this.height,
       fillLevel,
