@@ -8,7 +8,7 @@ import {
   PHYSICS_PRESETS,
   PHYSICS_SLIDERS,
 } from './physicsConfig.js';
-import { updateCameraFromPhysics } from './cup3d.js';
+import { cupScreenToViewportNorm, updateCameraFromPhysics } from './cup3d.js';
 import { MilkFluidEngine } from './fluidEngine.js';
 import { PitcherController } from './pitcherControls.js';
 import { OverlayRenderer } from './overlayRenderer.js';
@@ -96,6 +96,9 @@ try {
   throw err;
 }
 
+const phone = navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
+let preferMotion = phone && !new URLSearchParams(location.search).has('bench');
+const gyroInstructions = gyroModalMsg.textContent;
 const overlay = new OverlayRenderer(overlayCanvas);
 const pitcher = new PitcherController(cupStage, physics, {
   onStateChange: syncControlUI,
@@ -103,6 +106,11 @@ const pitcher = new PitcherController(cupStage, physics, {
     controlWhisper.classList.add('faded');
   },
   onGyroError: (msg) => {
+    preferMotion = false;
+    if (phone && gyroModal.hidden) {
+      controlWhisper.textContent = msg + ' Drag to pour. Use the height slider for foam.';
+      return;
+    }
     gyroModalMsg.textContent = msg;
     gyroModal.hidden = false;
   },
@@ -144,6 +152,8 @@ function refreshWorldMap() {
 
 function showWorldMap() {
   activeView = 'map';
+  pitcher.disableGyroMode();
+  gyroModal.hidden = true;
   scoreModal.hidden = true;
   physicsDrawer.hidden = true;
   btnPhysics.classList.remove('active');
@@ -154,11 +164,13 @@ function showWorldMap() {
 
 function openLevel(level) {
   currentLevel = level;
+  pitcher.cupAngle = pitcher.targetCupAngle = level.startAngle ?? 0;
   activeView = 'game';
   mapView.hidden = true;
   gameView.hidden = false;
   btnGuide.hidden = !level.scored;
   resetCup();
+  if (preferMotion && !pitcher.gyroActive) void pitcher.enableGyroMode();
   requestAnimationFrame(resizeCanvases);
 }
 
@@ -292,11 +304,20 @@ function syncControlUI() {
   btnMode.classList.toggle('active', isGyro);
   modeIconEl.textContent = isGyro ? '📱' : '☝';
   btnCalibrate.hidden = !isGyro;
+  document.getElementById('touchHeight').hidden = !phone || isGyro;
+  document.getElementById('heightRange').value = pitcher.baseHeightSetting;
+  for (const el of [cameraPresetRowEl, cameraSlidersEl, document.getElementById('cameraTitle')]) {
+    el.hidden = isGyro;
+  }
   if (isGyro) {
-    controlWhisper.innerHTML = 'Tilt forward to pour · Roll/sweep to wiggle · Hold screen to dip low for foam';
+    controlWhisper.textContent = pitcher.hasAcceleration
+      ? 'Move to aim · Lower for foam · Tilt forward to pour · Roll or twist to adjust · ⌖ to center'
+      : 'Roll and twist to aim · Tilt forward to pour · Hold to dip · Drag for reach · ⌖ to center';
+  } else if (phone) {
+    controlWhisper.textContent = 'Drag to pour · Lower the height for white foam';
   } else {
     controlWhisper.innerHTML =
-      'Hold click to pour · <strong>S/↓</strong> dip low for foam · <strong>W/↑</strong> lift high to dive &amp; cut · <strong>A/D</strong> wiggle';
+      'Hold click to pour · <strong>S/↓</strong> low · <strong>W/↑</strong> high · <strong>A/D</strong> wiggle · <strong>Scroll / 1-3</strong> flow · <strong>Q/E</strong> spin';
   }
 }
 
@@ -402,17 +423,24 @@ btnGuide.addEventListener('click', () => {
   btnGuide.classList.toggle('active', showGuide);
 });
 
+document.getElementById('heightRange').addEventListener('input', (e) => pitcher.setBaseHeight(+e.target.value));
+
 btnMode.addEventListener('click', () => {
   if (pitcher.mode === 'gyro') {
+    preferMotion = false;
     pitcher.disableGyroMode();
   } else {
+    gyroModalMsg.textContent = gyroInstructions;
     gyroModal.hidden = false;
   }
 });
 
 btnEnableGyro.addEventListener('click', async () => {
   const ok = await pitcher.enableGyroMode();
-  if (ok) gyroModal.hidden = true;
+  if (ok) {
+    preferMotion = true;
+    gyroModal.hidden = true;
+  }
 });
 
 btnCancelGyro.addEventListener('click', () => {
@@ -498,18 +526,23 @@ window.addEventListener('keydown', (e) => {
 
 // ==================== MAIN LOOP ====================
 function frame(now) {
-  const dt = Math.min((now - lastFrameTime) / 1000, 1 / 24);
+  const dt = Math.max(0, Math.min((now - lastFrameTime) / 1000, 1 / 24));
   lastFrameTime = now;
 
   if (activeView === 'game') {
+    if (pitcher.gyroActive && (!gyroModal.hidden || !scoreModal.hidden || !physicsDrawer.hidden)) {
+      // Freeze play while adjusting settings or looking at the result.
+      requestAnimationFrame(frame);
+      return;
+    }
     const pour = pitcher.update(dt, fillLevel);
 
     const floatFactor = engine.computeFloatFactor(pour.height, pour.flow, fillLevel);
 
     if (pour.active && !hasOverfilled) {
-      // Thick low-pour ribbon fills at full speed; razor-thin high diving/cutting stream fills gently (~58%)
-      const streamVolumeScale = 0.58 + 0.42 * floatFactor;
-      fillLevel += pour.flow * physics.fillSpeed * streamVolumeScale * dt;
+      // True stream-area fill volume: thin slow trickles barely raise the cup level (allowing 30-45s intricate
+      // Swan & Butterfly pours), while heavy full-tilt pours still fill & overflow realistically!
+      fillLevel += engine.addedFill(dt, pour);
       if (fillLevel >= 1.005) {
         fillLevel = 1.015;
         hasOverfilled = true;
@@ -551,9 +584,74 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-// Boot on the World Map!
+// Lightweight inspection & exact cup-projection helper for live physics testing & calibration
+window.__cremaLab = {
+  getState: () => ({
+    activeView,
+    fillLevel,
+    mode: pitcher.mode,
+    x: pitcher.cx, y: pitcher.cy,
+    height: pitcher.height,
+    flow: pitcher.flow,
+    flowSetting: pitcher.desktopFlowSetting,
+    cupAngleDeg: pitcher.getCupAngleDeg(),
+    overfilled: hasOverfilled,
+  }),
+  projectCup: (screenCx, screenCy) => {
+    const rect = cupStage.getBoundingClientRect();
+    const [nx, ny] = cupScreenToViewportNorm(
+      screenCx,
+      screenCy,
+      Math.max(1, rect.width),
+      Math.max(1, rect.height),
+      fillLevel
+    );
+    return { x: rect.left + nx * rect.width, y: rect.top + ny * rect.height };
+  },
+  setFlow: (v) => pitcher.setDesktopFlow(v),
+  setHeight: (v) => pitcher.setBaseHeight(v),
+  setCupAngle: (deg) => pitcher.setCupAngleDeg(deg),
+  setCamera: (elev, azim, zoom) => {
+    physics.camElevationDeg = elev;
+    physics.camAzimuthDeg = azim;
+    if (zoom != null) physics.camZoom = zoom;
+    updateCameraFromPhysics(physics);
+  },
+  reset: () => {
+    resetCup();
+    pitcher.setCupAngleDeg(0);
+    pitcher.cupAngle = 0;
+  },
+  openFreePour: () => openLevel(FREE_POUR_LEVEL),
+  snapshotOverhead: () => {
+    const prevE = physics.camElevationDeg;
+    const prevA = physics.camAzimuthDeg;
+    const prevZ = physics.camZoom;
+    physics.camElevationDeg = 72;
+    physics.camAzimuthDeg = 0;
+    physics.camZoom = 2.08;
+    updateCameraFromPhysics(physics);
+    engine.render(
+      { active: false, cx: 0, cy: 0, screenCx: 0, screenCy: 0, flow: 0, height: 0.8 },
+      fillLevel,
+      pitcher.cupAngle,
+      spillAmount
+    );
+    const url = fluidCanvas.toDataURL('image/png');
+    physics.camElevationDeg = prevE;
+    physics.camAzimuthDeg = prevA;
+    physics.camZoom = prevZ;
+    updateCameraFromPhysics(physics);
+    return url;
+  },
+};
+
+// Boot on the World Map (or run temporary ?bench=1 physics benchmark)
 updateCameraFromPhysics(physics);
 buildPhysicsLab();
 syncControlUI();
 showWorldMap();
 requestAnimationFrame(frame);
+if (new URLSearchParams(window.location.search).get('bench') === '1') {
+  import('./bench.js').then((m) => m.runPhysicsBenchmark(window.__cremaLab));
+}

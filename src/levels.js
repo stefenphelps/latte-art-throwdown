@@ -298,6 +298,7 @@ export const CAMPAIGN_LEVELS = [
   },
   {
     id: 'tulip',
+    startAngle: Math.PI,
     number: 3,
     name: '3-Stack Tulip',
     subtitle: 'Layered Push',
@@ -319,9 +320,9 @@ export const CAMPAIGN_LEVELS = [
       ctx.setLineDash([]);
       if (fill >= 0.54 && fill < 0.86) {
         const spots = [
-          { y: 0.12, n: '1', active: fill < 0.66 },
-          { y: -0.06, n: '2', active: fill >= 0.66 && fill < 0.77 },
-          { y: -0.24, n: '3', active: fill >= 0.77 },
+          { y: 0.20, n: '1', active: fill < 0.66 },
+          { y: -0.24, n: '2', active: fill >= 0.66 && fill < 0.77 },
+          { y: -0.60, n: '3', active: fill >= 0.77 },
         ];
         ctx.font = `700 ${Math.round(r * 0.095)}px -apple-system, sans-serif`;
         ctx.textAlign = 'center';
@@ -337,7 +338,7 @@ export const CAMPAIGN_LEVELS = [
       } else if (fill >= 0.86) {
         ctx.strokeStyle = 'rgba(240, 178, 114, 0.8)';
         ctx.lineWidth = Math.max(2, r * 0.018);
-        drawArrow(ctx, 0, -0.36 * r, 0, 0.54 * r, r * 0.08);
+        drawArrow(ctx, 0, -0.68 * r, 0, 0.69 * r, r * 0.08);
       }
     },
     getCoachTip(fill) {
@@ -348,6 +349,7 @@ export const CAMPAIGN_LEVELS = [
   },
   {
     id: 'rosetta',
+    startAngle: Math.PI,
     number: 4,
     name: 'Classic Rosetta',
     subtitle: 'Fern Wiggle',
@@ -371,12 +373,12 @@ export const CAMPAIGN_LEVELS = [
         ctx.strokeStyle = 'rgba(240, 178, 114, 0.65)';
         ctx.lineWidth = Math.max(1.8, r * 0.016);
         ctx.beginPath();
-        const steps = 26;
+        const steps = 80;
         for (let i = 0; i <= steps; i++) {
           const t = i / steps;
-          const y = (0.28 - t * 0.64) * r;
-          const amp = (0.17 - t * 0.09) * r;
-          const x = Math.sin(t * Math.PI * 7) * amp;
+          const y = (-0.08 - t * 0.44) * r;
+          const amp = (0.24 - t * 0.13) * r;
+          const x = Math.sin(t * Math.PI * 10) * amp;
           if (i === 0) ctx.moveTo(x, y);
           else ctx.lineTo(x, y);
         }
@@ -389,7 +391,7 @@ export const CAMPAIGN_LEVELS = [
     },
     getCoachTip(fill) {
       if (fill < 0.54) return 'Pour HIGH (> 2") center to set the crema canvas.';
-      if (fill < 0.86) return 'Dip LOW and wiggle briskly side-to-side along the zigzag!';
+      if (fill < 0.86) return 'Wiggle LOW in place until arcs wrap around the spout, then draw back slowly and pause for the heart.';
       return 'Lift HIGH at the crown and slice straight through the stem!';
     },
   },

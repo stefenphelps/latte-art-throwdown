@@ -2,11 +2,14 @@
 // Desktop:
 //   - Mouse position -> aims pitcher over the 3D coffee surface
 //   - Hold Left-Click -> tips pitcher forward to pour milk (release to stop)
-//   - W / S or ArrowUp / ArrowDown (or Scroll Wheel / Space) -> vertical pitcher height (high dive <-> low float)
+//   - W / S or ArrowUp / ArrowDown (or Space) -> vertical pitcher height (high dive <-> low float)
 //   - A / D or ArrowLeft / ArrowRight -> horizontal left/right swing for crisp Rosetta wiggles
+//   - Scroll Wheel or 1 / 2 / 3 (plus Shift=heavy, C/Alt=fine trickle) -> pour flow rate / stream thickness
 //   - Drag mug ceramic rim/handle (or Q / E) -> rotate cup 360°
 // Phone (Gyroscope + Compass):
-//   - Forward pitch -> pour speed | Roll + Compass yaw -> X wiggle | Hold screen -> dip low (<2")
+//   - Relative movement -> XYZ, pitch -> flow, roll/twist -> fine XY, hold -> dip
+
+import { PhoneMotion } from './phoneMotion.js';
 
 import { raycastViewportToCoffee } from './cup3d.js';
 
@@ -61,22 +64,17 @@ export class PitcherController {
     this._rightMouseDown = false;
     this._spaceDown = false;
     this._shiftDown = false;
+    this._trickleDown = false;
     this._keysHeld = new Set();
     this._activePointerId = null;
 
     // Gyroscope & compass sensor state
     this.gyroSupported = typeof window !== 'undefined' && 'DeviceOrientationEvent' in window;
     this.gyroActive = false;
-    this.rawAlpha = 0;
-    this.rawBeta = 55;
-    this.rawGamma = 0;
-    this.calAlpha = 0;
-    this.calBeta = 55;
-    this.calGamma = 0;
-    this._hasFirstGyroReading = false;
-    this.relPitchDeg = 0;
-    this.relRollDeg = 0;
-    this.relYawDeg = 0;
+    this.motion = new PhoneMotion();
+    this._gyroSession = 0;
+    this.hasAcceleration = false;
+    this._touchY = 0;
 
     this._bindEvents();
   }
@@ -88,9 +86,10 @@ export class PitcherController {
 
     el.addEventListener('pointerdown', (e) => {
       // Ignore clicks on floating corner icon buttons
-      if (e.target && e.target.closest && e.target.closest('button, input, aside, .modal-card')) {
+      if (e.target && e.target.closest && e.target.closest('button, label, input, aside, .modal-card')) {
         return;
       }
+      if (this._activePointerId !== null && e.pointerType === 'touch') return;
       if (e.button === 2) {
         this._rightMouseDown = true;
         this._updateTargetHeight();
@@ -101,6 +100,13 @@ export class PitcherController {
       try {
         el.setPointerCapture(e.pointerId);
       } catch (_) {}
+
+      if (this.mode === 'gyro') {
+        this._pointerDown = true;
+        this._touchStart = e.clientY;
+        this._startOffset = this._touchY;
+        return;
+      }
 
       // Grabbing the outer ceramic mug rim or vertical handle spins the cup 360°!
       const raw = this._eventToRawCupCoords(e);
@@ -116,14 +122,13 @@ export class PitcherController {
       this._isRotatingCup = false;
       this._pointerDown = true;
       this._updatePointerCoords(e);
-      if (this.mode === 'gyro') {
-        this.targetHeight = 0.08;
-      }
       this.onFirstPour();
       this.onStateChange();
     });
 
     el.addEventListener('pointermove', (e) => {
+      if (this._activePointerId !== null && this._activePointerId !== e.pointerId) return;
+      if (e.target.closest?.('input, label')) return;
       if (this._isRotatingCup) {
         const raw = this._eventToRawCupCoords(e);
         const curAngle = Math.atan2(raw.cy, raw.cx);
@@ -141,8 +146,8 @@ export class PitcherController {
       if (this.mode === 'pointer') {
         this._updatePointerCoords(e);
       } else if (this.mode === 'gyro' && this._pointerDown) {
-        const { cy } = this._eventToCupCoords(e);
-        this.targetCy = Math.max(-0.78, Math.min(0.78, cy));
+        const dy = (e.clientY - this._touchStart) / this.el.clientHeight;
+        this._touchY = Math.max(-0.86, Math.min(0.86, this._startOffset + dy * 3));
       }
     });
 
@@ -159,23 +164,21 @@ export class PitcherController {
       }
       this._pointerDown = false;
       this._activePointerId = null;
-      if (this.mode === 'gyro') {
-        this.targetHeight = 0.84;
-      }
+
       this.onStateChange();
     };
 
     el.addEventListener('pointerup', endPointer);
     el.addEventListener('pointercancel', endPointer);
 
-    // Scroll wheel also smoothly adjusts vertical pitcher height
+    // Scroll wheel smoothly adjusts pour flow rate / stream thickness (fine trickle 18% <-> heavy pour 100%)
     el.addEventListener(
       'wheel',
       (e) => {
         if (this.mode !== 'pointer') return;
         e.preventDefault();
-        const delta = Math.sign(e.deltaY) * 0.08;
-        this.setBaseHeight(this.baseHeightSetting + delta);
+        const delta = -Math.sign(e.deltaY) * 0.08;
+        this.setDesktopFlow(this.desktopFlowSetting + delta);
       },
       { passive: false }
     );
@@ -195,6 +198,14 @@ export class PitcherController {
         this._updateTargetHeight();
       } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
         this._shiftDown = true;
+      } else if (e.code === 'KeyC' || e.code === 'AltLeft' || e.code === 'AltRight') {
+        this._trickleDown = true;
+      } else if (e.code === 'Digit1') {
+        this.setDesktopFlow(0.30); // Fine trickle (Swan neck, Butterfly antennae, tiny accent dots)
+      } else if (e.code === 'Digit2') {
+        this.setDesktopFlow(0.76); // Normal barista pour (Dot, Heart, Tulip, Rosetta)
+      } else if (e.code === 'Digit3') {
+        this.setDesktopFlow(1.00); // Heavy surge (big blooms, pushing stacks, dramatic high cuts)
       } else if (
         e.code === 'KeyW' ||
         e.code === 'KeyS' ||
@@ -221,17 +232,28 @@ export class PitcherController {
         this._updateTargetHeight();
       } else if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
         this._shiftDown = false;
+      } else if (e.code === 'KeyC' || e.code === 'AltLeft' || e.code === 'AltRight') {
+        this._trickleDown = false;
       }
     });
 
     this._onDeviceOrientation = (e) => {
-      if (e.beta == null || e.gamma == null) return;
-      if (e.alpha != null) this.rawAlpha = e.alpha;
-      this.rawBeta = e.beta;
-      this.rawGamma = e.gamma;
-      if (!this._hasFirstGyroReading) {
-        this._hasFirstGyroReading = true;
-        this.calibrateGyro();
+      const angle = window.screen?.orientation?.angle ?? window.orientation ?? 0;
+      if (!this.motion.orient(e, angle)) return;
+      if (!this.gyroActive) {
+        clearTimeout(this._gyroTimeout);
+        this.gyroActive = true;
+        this.mode = 'gyro';
+        this._pointerDown = false;
+        this._wiggleX = 0;
+        this.onStateChange();
+      }
+    };
+    this._onDeviceMotion = (e) => {
+      this.motion.move(e);
+      if (!this.hasAcceleration && this.motion.lastTime != null) {
+        this.hasAcceleration = true;
+        this.onStateChange();
       }
     };
   }
@@ -308,7 +330,7 @@ export class PitcherController {
   }
 
   setDesktopFlow(val) {
-    this.desktopFlowSetting = Math.max(0.15, Math.min(1, val));
+    this.desktopFlowSetting = Math.max(0.18, Math.min(1.0, val));
     this.onStateChange();
   }
 
@@ -317,48 +339,66 @@ export class PitcherController {
       this.onGyroError('Device orientation sensors are not available on this browser.');
       return false;
     }
+    if (this.gyroActive) return true;
+    const session = ++this._gyroSession;
     try {
-      if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-        const perm = await DeviceOrientationEvent.requestPermission();
-        if (perm !== 'granted') {
-          this.onGyroError('Motion sensor permission was declined.');
-          return false;
-        }
+      // Both iOS prompts must start within the level-selection gesture.
+      const request = (api) => api?.requestPermission ? api.requestPermission() : 'granted';
+      const [orientation, motion] = await Promise.allSettled([
+        request(window.DeviceOrientationEvent), request(window.DeviceMotionEvent),
+      ]);
+      if (session !== this._gyroSession) return false;
+      if (orientation.value !== 'granted') {
+        this.onGyroError('Orientation permission was declined. Touch controls are still available.');
+        return false;
       }
-      this._hasFirstGyroReading = false;
+      this.hasAcceleration = false;
+      this.motion = new PhoneMotion();
       window.addEventListener('deviceorientation', this._onDeviceOrientation, true);
-      this.gyroActive = true;
-      this.mode = 'gyro';
-      this.targetHeight = 0.84;
-      this.onStateChange();
+      if (motion.value === 'granted') {
+        window.addEventListener('devicemotion', this._onDeviceMotion, true);
+      }
+      this._gyroTimeout = setTimeout(() => {
+        if (!this.gyroActive && session === this._gyroSession) {
+          this.disableGyroMode();
+          this.onGyroError('No orientation readings. Check motion access and use HTTPS.');
+        }
+      }, 2500);
       return true;
     } catch {
-      this.onGyroError(
-        'Could not start gyroscope. On iPhone/Android, open this page over HTTPS.'
-      );
+      this.onGyroError('Could not start motion controls. Check motion access and use HTTPS.');
       return false;
     }
   }
 
   disableGyroMode() {
-    if (this.gyroActive) {
-      window.removeEventListener('deviceorientation', this._onDeviceOrientation, true);
-      this.gyroActive = false;
-    }
+    this._gyroSession++;
+    clearTimeout(this._gyroTimeout);
+    window.removeEventListener('deviceorientation', this._onDeviceOrientation, true);
+    window.removeEventListener('devicemotion', this._onDeviceMotion, true);
+    this.gyroActive = false;
     this.mode = 'pointer';
+    this._pointerDown = false;
+    this._touchY = 0;
+    this.flow = 0;
     this.targetHeight = this.baseHeightSetting;
     this.onStateChange();
   }
 
   calibrateGyro() {
-    this.calAlpha = this.rawAlpha;
-    this.calBeta = this.rawBeta;
-    this.calGamma = this.rawGamma;
+    this.motion.reset();
+    this._touchY = 0;
     this.targetCx = 0;
     this.targetCy = 0.04;
+    this.flow = 0;
   }
 
   resetPosition() {
+    this.calibrateGyro();
+    this._pointerDown = false;
+    this._activePointerId = null;
+    this._isRotatingCup = false;
+    this.el.classList.remove('is-rotating');
     this.locked = false;
     this.cx = 0;
     this.cy = 0.04;
@@ -372,6 +412,7 @@ export class PitcherController {
     this.vy = 0;
     this.flow = 0;
     this.isPouring = false;
+    this.desktopFlowSetting = 0.76;
     // Reset to realistic HIGH barista starting posture (~4.8") for fresh espresso shot
     this.baseHeightSetting = 0.80;
     this.targetHeight = 0.80;
@@ -412,32 +453,22 @@ export class PitcherController {
     let desiredFlow = 0;
 
     if (this.mode === 'gyro' && this.gyroActive) {
-      this.relPitchDeg = this.calBeta - this.rawBeta;
-      this.relRollDeg = this.rawGamma - this.calGamma;
-      this.relYawDeg = -(((this.rawAlpha - this.calAlpha + 540) % 360) - 180);
-
-      const tiltSens = this.physics.gyroTiltSensitivity;
-      const deadzone = 4.5;
-      const span = 27.0 / Math.max(0.3, tiltSens);
-      const rawTilt = (this.relPitchDeg - deadzone) / span;
-      desiredFlow = this.locked ? 0 : Math.max(0, Math.min(1, rawTilt));
-
-      const rollSens = this.physics.gyroRollSensitivity;
-      const compassBlend = this.physics.gyroCompassBlend ?? 0.45;
-      const combinedDeg = this.relRollDeg + this.relYawDeg * compassBlend;
-      const maxAngle = 28.0 / Math.max(0.3, rollSens);
-      this.targetCx = Math.max(-0.78, Math.min(0.78, combinedDeg / maxAngle));
-
-      const r = Math.hypot(this.targetCx, this.targetCy);
-      if (r > 0.84) {
-        this.targetCx *= 0.84 / r;
-        this.targetCy *= 0.84 / r;
-      }
-
+      const { pitch, roll, yaw, position: [x,y,z] } = this.motion;
+      const tilt = (pitch - 4.5) * this.physics.gyroTiltSensitivity / 27;
+      desiredFlow = this.locked ? 0 : Math.max(0, Math.min(1, tilt));
+      this.targetCx = x * 9 + roll * this.physics.gyroRollSensitivity / 19;
+      this.targetCy = y * 9 + yaw * this.physics.gyroCompassBlend / 14 + this._touchY;
+      this.targetHeight = this._pointerDown ? 0.06 : Math.max(0, Math.min(1, 0.8 + z * 8));
+      if (!this.isPouring && desiredFlow > 0.03) this.onFirstPour();
       this.isPouring = !this.locked && desiredFlow > 0.03;
     } else {
       this.isPouring = !this.locked && this._pointerDown;
-      const flowTarget = this._shiftDown ? Math.min(1.0, this.desktopFlowSetting + 0.18) : this.desktopFlowSetting;
+      let flowTarget = this.desktopFlowSetting;
+      if (this._trickleDown) {
+        flowTarget = 0.30;
+      } else if (this._shiftDown) {
+        flowTarget = Math.min(1.0, this.desktopFlowSetting + 0.24);
+      }
       desiredFlow = this.isPouring ? flowTarget : 0;
     }
 
@@ -460,10 +491,10 @@ export class PitcherController {
     this.vx += (rawVx - this.vx) * velSmooth;
     this.vy += (rawVy - this.vy) * velSmooth;
 
-    // Snappy liquid pour ramp so starting a high pull-through immediately engages the top Heart cleft!
-    const flowRateSpeed = desiredFlow > this.flow ? 28 : 22;
+    // Snappy press & ultra-crisp release so tiny Butterfly dots & Swan heads snap off with ZERO accidental tail!
+    const flowRateSpeed = desiredFlow > this.flow ? 28 : 48;
     this.flow += (desiredFlow - this.flow) * (1 - Math.exp(-flowRateSpeed * safeDt));
-    if (this.flow < 0.008) this.flow = 0;
+    if (this.flow < 0.012) this.flow = 0;
 
     // Snappy vertical pitcher height so lifting HIGH immediately cuts & dives with zero stray foam
     this.height += (this.targetHeight - this.height) * (1 - Math.exp(-22 * safeDt));
@@ -489,7 +520,9 @@ export class PitcherController {
     const [localHeadX, localHeadY] = toLocal(this.headingX, this.headingY);
 
     return {
+      tipView: this.gyroActive,
       active: this.flow > 0.015,
+      releasing: !this.isPouring && this.flow > 0.015,
       cx: localCx,
       cy: localCy,
       prevCx: localPrevCx,
@@ -502,6 +535,7 @@ export class PitcherController {
       screenCy: this.cy,
       cupAngle: this.cupAngle,
       flow: this.flow,
+      flowSetting: this.desktopFlowSetting,
       height: this.height,
       fillLevel,
     };

@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Simulated phone input</title>
+<style>body{margin:0}iframe{border:0;vertical-align:top}output{white-space:pre}</style>
+<iframe width="390" height="740"></iframe>
+<output>Starting</output>
+<script type="module">
+const frame = document.querySelector('iframe');
+const output = document.querySelector('output');
+const win = frame.contentWindow;
+// Run the real entry point with controlled sensor availability, even on desktop.
+const mode = new URLSearchParams(location.search).get('permission') === 'denied' ? 'denied' : 'granted';
+const html = await (await fetch('../')).text();
+const loaded = new Promise(resolve => frame.onload = resolve);
+frame.srcdoc = html.replace('<head>', `<head><base href="../"><script>
+  Object.defineProperty(navigator,'maxTouchPoints',{value:5});
+  const media = window.matchMedia.bind(window);
+  window.matchMedia = q => q === '(pointer: coarse)' ? {matches:true} : media(q);
+  window.DeviceOrientationEvent = {requestPermission: async () => ${JSON.stringify(mode)}};
+  window.DeviceMotionEvent = window.DeviceOrientationEvent;
+<\/script>`);
+await loaded;
+const lab = win.__cremaLab;
+const wait = ms => new Promise(resolve => setTimeout(resolve,ms));
+const orient = (beta, gamma = 0, alpha = 0) => {
+  win.dispatchEvent(Object.assign(new win.Event('deviceorientation'),{beta,gamma,alpha}));
+};
+win.document.getElementById('btnFreePour').click();
+await wait(100);
+orient(52);
+await wait(300);
+output.value = JSON.stringify(lab.getState(),null,2);
+for (const [label, action] of Object.entries({
+  'Low pour': () => {
+    orient(27);
+    win.document.getElementById('cupStage').dispatchEvent(new win.PointerEvent('pointerdown'));
+  },
+  'High pour': () => {
+    orient(27);
+    win.document.getElementById('cupStage').dispatchEvent(new win.PointerEvent('pointerup'));
+  },
+  'Stop': () => orient(52),
+  'Aim': () => orient(52,8,9),
+  'Recenter': () => win.document.getElementById('btnCalibrate').click(),
+  'Switch': () => win.document.getElementById('btnMode').click(),
+})) {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.onclick = async () => {
+    action();
+    await wait(400);
+    output.value = JSON.stringify(lab.getState(),null,2);
+  };
+  document.body.append(button);
+}
+</script>

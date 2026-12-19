@@ -7,7 +7,7 @@
 // - Procedural espresso crema marbling + 3D normal-mapped glossy coffee rendering
 
 import { MUG_LAYOUT } from './physicsConfig.js';
-import { CAM_BASIS, CUP_3D, getCupTiltState, getPitcher3DState } from './cup3d.js';
+import { CAM_BASIS, CUP_3D, getCupTiltState, getPitcher3DState, updateTipCamera, updateCameraFromPhysics } from './cup3d.js';
 
 const FULLSCREEN_VERT = `#version 300 es
 precision highp float;
@@ -116,32 +116,31 @@ void main() {
     if (uSharpWake > 0.05 && speedT > 0.02) {
       vec2 dir = uTargetVel / speedT;
       vec2 perp = vec2(-dir.y, dir.x);
-      // Crisp tapered trailing wake segment behind uPoint: [0 .. -0.032]
-      float wakeLen = 0.032 * uSharpWake;
+      // Extend the trailing wake so a high cut draws the leading edge inward.
+      float wakeLen = 0.055 * uSharpWake;
       float along = clamp(dot(diff, -dir), 0.0, wakeLen);
       vec2 closest = uPoint - dir * along;
       vec2 wDiff = vUv - closest;
-      // Needle-tapered leading tip (0.64x width at front!) with fuller smooth trailing shoulder
-      float taper = mix(0.64, 1.00, along / max(wakeLen, 1e-4));
+      float taper = mix(0.70, 1.00, along / max(wakeLen, 1e-4));
       dist2 = dot(wDiff, wDiff) / (taper * taper);
 
-      // Transverse inward pinch toward centerline: cancels 2D incompressible bow-wave widening
-      // and pinches brown crema cleanly inward from both sides around the exiting Heart tip!
+      // Balanced transverse inward pinch (0.58): cancels 2D bow-wave widening & sharpens the exiting Heart
+      // bottom tip into a crisp triangular needle V while keeping the top V-cleft lush, deep, and open!
       float alongRel = dot(diff, dir);
       float side = dot(diff, perp);
-      float alongEnv = exp(-pow((alongRel + 0.005) / (r * 1.65), 2.0));
+      float alongEnv = exp(-pow((alongRel - 0.002) / (r * 1.50), 2.0));
       float sideAbs = abs(side);
-      float pinchProf = (sideAbs / max(r * 1.12, 1e-4)) * exp(-pow(sideAbs / (r * 1.55), 2.0));
+      float pinchProf = (sideAbs / max(r * 1.18, 1e-4)) * exp(-pow(sideAbs / (r * 1.58), 2.0));
       float pinchSign = side >= 0.0 ? -1.0 : 1.0;
-      pinchVel = perp * (pinchSign * pinchProf * alongEnv * speedT * 0.90 * uSharpWake);
+      pinchVel = perp * (pinchSign * pinchProf * alongEnv * speedT * 0.58 * uSharpWake);
     }
 
     float gGauss = exp(-dist2 / (r * r));
-    float dist = sqrt(dist2 + 0.000012);
-    float gPeaked = exp(-dist / (r * 0.68));
+    float dist = sqrt(dist2 + 0.000014);
+    float gPeaked = exp(-pow(dist / (r * 0.78), 1.08));
     float g = mix(gGauss, gPeaked, uSharpWake);
-    vel = mix(vel, uTargetVel, clamp(g * uDragBlend, 0.0, 0.84));
-    vel += pinchVel * clamp(uDragBlend * 1.30, 0.0, 0.78);
+    vel = mix(vel, uTargetVel, clamp(g * uDragBlend, 0.0, 0.82));
+    vel += pinchVel * clamp(uDragBlend * 1.15, 0.0, 0.64);
 
     // Smooth laminar forward pitcher jet: drives forward push + symmetric circular-wall wing wrap
     // while keeping rich golden crema cleanly behind the spout for crisp stacked tulip layers!
@@ -191,9 +190,10 @@ void main() {
   float dist = length(diff);
   float normDist = dist / max(uRadius, 1e-5);
 
-  // Taut, cohesive microfoam contact footprint (zero misty outer halo so tulip stacks stay separated by crisp crema!)
-  float coreProfile = smoothstep(1.00, 0.42, normDist);
-  float softRim = exp(-normDist * normDist * 6.5);
+  // Taut, cohesive microfoam contact footprint (zero misty outer halo so tulip stacks & rosetta ribs stay crisp!)
+  float dryFoam = smoothstep(0.76, 0.96, uFillLevel);
+  float coreProfile = smoothstep(0.98, mix(0.42, 0.50, dryFoam), normDist);
+  float softRim = exp(-normDist * normDist * mix(6.8, 8.8, dryFoam));
 
   // Subsurface mixing footprint (wider, softer) when milk dives beneath crema
   float diveRadius = uRadius * 2.2;
@@ -204,10 +204,12 @@ void main() {
   float milkBase = state.b;
   float thickness = state.a;
 
-  // LOW POUR (floatFactor high): deposit crisp, luminous velvety microfoam right at spout core
-  float deposit = uFlowAmount * uFloatFactor * uFoamRichness * (coreProfile * 0.88 + softRim * 0.24);
-  foam = clamp(foam + (1.0 - foam) * clamp(deposit * 2.55, 0.0, 0.97), 0.0, 1.0);
-  thickness = clamp(thickness + (1.0 - thickness) * clamp(deposit * 2.25, 0.0, 0.96), 0.0, 1.0);
+  // LOW POUR (floatFactor high): real steamed microfoam is 100% opaque white on contact!
+  // Thin trickle flow narrows radius & eliminates push — it should NOT become faint transparent watercolor!
+  float deposit = uFlowAmount * uFloatFactor * uFoamRichness * (coreProfile * 0.92 + softRim * 0.24);
+  foam = clamp(foam + (1.0 - foam) * clamp(deposit * 3.85, 0.0, 0.99), 0.0, 1.0);
+  // Late-pour dry microfoam (80-98% fill) builds slightly plumper, brighter pillowy relief for final details!
+  thickness = clamp(thickness + (1.0 - thickness) * clamp(deposit * (3.10 + 0.85 * dryFoam), 0.0, 0.99), 0.0, 1.0);
 
   // Locally displace crema inside fresh white core (advection wraps displaced crema into crisp caramel borders)
   crema = mix(crema, crema * 0.34, clamp(deposit * 0.78, 0.0, 0.52));
@@ -220,8 +222,13 @@ void main() {
   float subMix = uFlowAmount * (0.04 + 0.14 * diveFactor * diveProfile);
   milkBase = clamp(milkBase + (1.0 - milkBase) * subMix, 0.0, 0.82);
 
-  float plungeProfile = exp(-normDist * normDist * 2.5);
-  float submerge = clamp(uFlowAmount * diveFactor * diveFactor * plungeProfile * 1.18 * uSubmergeScale, 0.0, 0.65);
+  // Stationary/slow high pour uses a wide, smooth plunging subduction footprint (2.3x radius) paired with
+  // a strong inward hydrodynamic sink so white patches shrink cleanly instead of leaving a tiny pinhole donut!
+  // Fast moving cut uses minimal erasure so Heart V-clefts & Tulip stems stay crisp, unbroken, and bead-free!
+  float subRScale = mix(0.95, 2.65, clamp(uSubmergeScale, 0.0, 1.0));
+  float subDist = normDist / subRScale;
+  float plungeProfile = exp(-subDist * subDist * 1.45);
+  float submerge = clamp(uFlowAmount * diveFactor * diveFactor * plungeProfile * 1.05 * uSubmergeScale, 0.0, 0.62);
   foam = max(0.0, foam * (1.0 - submerge));
   thickness = max(0.0, thickness * (1.0 - submerge * 1.1));
 
@@ -413,13 +420,14 @@ void main() {
 }
 `;
 
-// 9. Viscous diffusion pass on velocity (Jacobi implicit step)
+// 9. Non-Newtonian viscous velocity diffusion (shear-thinning microfoam cohesion / yield stress)
 const VISCOSITY_FRAG = `#version 300 es
 precision highp float;
 in vec2 vUv;
 out vec4 fragColor;
 
 uniform sampler2D uVelocity;
+uniform sampler2D uDye;
 uniform vec2 uTexelSize;
 uniform float uAlpha;
 uniform float uCupRadius;
@@ -436,8 +444,47 @@ void main() {
   vec2 B = texture(uVelocity, vUv - vec2(0.0, uTexelSize.y)).xy;
   vec2 T = texture(uVelocity, vUv + vec2(0.0, uTexelSize.y)).xy;
 
-  vec2 diffused = (C + uAlpha * (L + R + B + T)) / (1.0 + 4.0 * uAlpha);
+  // Gentle shear-thinning microfoam cohesion at near-zero shear only (keeps finished fine art crisp
+  // without resisting active high pull-through cuts or closing Heart V-clefts!)
+  float foam = texture(uDye, vUv).r;
+  float speed = length(C);
+  float lowShear = 1.0 - smoothstep(0.01, 0.14, speed);
+  float localAlpha = uAlpha * (1.0 + foam * 0.25 * lowShear);
+
+  vec2 diffused = (C + localAlpha * (L + R + B + T)) / (1.0 + 4.0 * localAlpha);
   fragColor = vec4(diffused, 0.0, 1.0);
+}
+`;
+
+// Surface displacement from a shallow jet. A regularized 2D source spreads
+// as 1/r outside its core. The incoming jet carries foam beyond the source,
+// leaving room for crema to flow between successive swings. Keep this out
+// of the persistent velocity field so a stopped stream stops displacing milk.
+const SURFACE_FRAG = `#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform sampler2D uVelocity;
+uniform vec2 uSourcePoint;
+uniform float uFlux;
+uniform vec2 uJetDir;
+uniform float uCore;
+uniform float uCupRadius;
+
+void main() {
+  vec2 d = vUv - uSourcePoint;
+  float wall = 1.0 - smoothstep(0.75, 1.0, length(vUv - 0.5) / uCupRadius);
+  vec2 radial = d * (uFlux * wall / (dot(d,d) + uCore*uCore));
+  // Return flow on the flanks of the spreading jet. Counter-rotating
+  // eddies carry the outer edges back around the advancing stream.
+  vec2 side = vec2(-uJetDir.y, uJetDir.x);
+  float across = dot(d, side);
+  float along = dot(d, uJetDir);
+  float width = 0.185;
+  float envelope = exp(-dot(d,d) / (2.0*width*width));
+  vec2 circulation = side * (across * along) - uJetDir * (across * across);
+  radial += circulation * (wall * uFlux * envelope * 232.0);
+  fragColor = vec4(texture(uVelocity, vUv).xy + radial, 0.0, 1.0);
 }
 `;
 
@@ -449,6 +496,7 @@ out vec4 fragColor;
 
 uniform sampler2D uVelocity;
 uniform sampler2D uSource;
+uniform sampler2D uDye;
 uniform float uDt;
 uniform float uDamping;
 uniform float uCupRadius;
@@ -473,10 +521,12 @@ void main() {
 
   vec4 val = texture(uSource, prevUv);
   if (uIsVelocity > 0.5) {
-    // Exponential settling damping + subtle extra rest damping at tiny velocities
+    // Exponential settling damping + pseudo-yield-stress rest damping on thick microfoam
     float speed = length(val.xy);
-    float settleBoost = mix(1.8, 1.0, smoothstep(0.0, 0.06, speed));
-    val.xy *= exp(-uDamping * settleBoost * abs(uDt));
+    float foam = texture(uDye, vUv).r;
+    float settleBoost = mix(1.85, 1.0, smoothstep(0.0, 0.06, speed));
+    float foamRest = 1.0 + foam * 0.16 * smoothstep(0.09, 0.005, speed);
+    val.xy *= exp(-uDamping * settleBoost * foamRest * abs(uDt));
   }
   fragColor = val;
 }
@@ -565,6 +615,7 @@ uniform float uSpillAmount;    // 0..1 overflowing coffee spill on table
 uniform vec2 uPourUv;          // Active pour point in sim UV (cup-local)
 uniform vec3 uPourWorld;       // Active pour impact point on 3D coffee surface
 uniform vec3 uSpoutWorld;      // 3D V-spout pouring tip of stainless-steel pitcher
+uniform bool uTipView;
 uniform float uPitcherTilt;    // Forward pouring tilt of pitcher around +Y (rad)
 uniform float uPitcherMilkZ;   // Horizontal gravity-level milk height inside pitcher
 uniform float uPourFlow;       // 0..1
@@ -1105,10 +1156,12 @@ vec3 evalStreamBezier(float t) {
 }
 
 float mapStream(vec3 w) {
-  // Low pour (< 2") is a lush wide velvety ribbon; high pour (> 3") is a razor-thin vertical pencil stream!
+  // Stream thickness reflects BOTH height (low cushion vs high thin thread) AND flow rate (trickle vs heavy pour)!
   float lowMix = 1.0 - smoothstep(0.12, 0.65, uPourHeight);
-  float rTop = mix(0.011 + 0.006 * uPourFlow, 0.024 + 0.024 * uPourFlow, lowMix);
-  float rBot = rTop * mix(0.62, 1.06, lowMix);
+  float flowW = pow(clamp(uPourFlow, 0.05, 1.0), 0.72);
+  float rTop = mix(0.007 + 0.009 * flowW, 0.011 + 0.036 * flowW, lowMix);
+  if (uTipView) rTop *= 0.52;
+  float rBot = rTop * mix(0.60, 0.94 + 0.14 * flowW, lowMix);
   vec3 prev = evalStreamBezier(0.0);
   float d = 1e5;
   for (int i = 1; i <= 5; i++) {
@@ -1301,7 +1354,7 @@ void main() {
   // Center of jug in pitcher-local is (0, 0, 0.60) -> relative to SPOUT_LOCAL (0, 0.54, 1.17) is (0, -0.54, -0.57)
   vec3 pitcherCenterW = uSpoutWorld + vec3(0.0, -0.54 * cp - 0.57 * sp, 0.54 * sp - 0.57 * cp);
   vec2 pBounds = intersectSphere(ro, rd, pitcherCenterW, 1.28);
-  if (pBounds.y > 0.0) {
+  if (!uTipView && pBounds.y > 0.0) {
     float t = max(0.1, pBounds.x);
     for (int i = 0; i < 48; i++) {
       float d = mapPitcher(ro + rd * t);
@@ -1315,7 +1368,7 @@ void main() {
   float tPMilk = 1e5;
   vec3 pMilkW = vec3(0.0);
   vec3 pMilkP = vec3(0.0);
-  if (rd.z < -0.001) {
+  if (!uTipView && rd.z < -0.001) {
     float tPlane = (uPitcherMilkZ - ro.z) / rd.z;
     if (tPlane > 0.1) {
       vec3 candW = ro + rd * tPlane;
@@ -1336,7 +1389,7 @@ void main() {
     float radS = length(uSpoutWorld - uPourWorld) * 0.58 + 0.14;
     vec2 sBounds = intersectSphere(ro, rd, midS, radS);
     if (sBounds.y > 0.0) {
-      float t = max(0.1, sBounds.x);
+      float t = max(uTipView ? 0.025 : 0.1, sBounds.x);
       for (int i = 0; i < 28; i++) {
         float d = mapStream(ro + rd * t);
         if (d < 0.0018) { tStream = t; break; }
@@ -1378,12 +1431,12 @@ void main() {
     vec4 sB = texture(uDye, simUv - vec2(0.0, uDyeTexelSize.y));
     vec4 sT = texture(uDye, simUv + vec2(0.0, uDyeTexelSize.y));
 
-    float hL = sL.r * 0.65 + sL.a * 0.35;
-    float hR = sR.r * 0.65 + sR.a * 0.35;
-    float hB = sB.r * 0.65 + sB.a * 0.35;
-    float hT = sT.r * 0.65 + sT.a * 0.35;
+    float hL = sL.r * 0.50 + sL.a * 0.50;
+    float hR = sR.r * 0.50 + sR.a * 0.50;
+    float hB = sB.r * 0.50 + sB.a * 0.50;
+    float hT = sT.r * 0.50 + sT.a * 0.50;
 
-    vec2 localGrad = vec2((hL - hR) * 2.8, (hB - hT) * 2.8);
+    vec2 localGrad = vec2((hL - hR) * 3.4, (hB - hT) * 3.4);
     if (uPourFlow > 0.02) {
       vec2 dp = simUv - uPourUv;
       float distP = length(dp);
@@ -1716,7 +1769,9 @@ export class MilkFluidEngine {
     this.canvas = canvas;
     this.physics = physics;
     this.simRes = 256;
-    this.dyeRes = 768;
+    // Ultra-crisp 1024x1024 microfoam grid on desktop so packed 12-leaf rosettas & butterfly antennae stay razor sharp!
+    const isDesktop = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) >= 540;
+    this.dyeRes = isDesktop ? 1024 : 512;
     this.time = 0;
 
     const gl = canvas.getContext('webgl2', {
@@ -1779,6 +1834,7 @@ export class MilkFluidEngine {
       advect: createProgram(gl, FULLSCREEN_VERT, ADVECT_FRAG),
       maccormack: createProgram(gl, FULLSCREEN_VERT, MACCORMACK_FRAG),
       display: createProgram(gl, FULLSCREEN_VERT, DISPLAY_FRAG),
+      surface: createProgram(gl, FULLSCREEN_VERT, SURFACE_FRAG),
       readback: createProgram(gl, FULLSCREEN_VERT, READBACK_FRAG),
     };
   }
@@ -1796,6 +1852,7 @@ export class MilkFluidEngine {
     this.velocity = createDoubleFBO(gl, sim, sim, fmt, baseFmt, type, gl.LINEAR);
     this.pressure = createDoubleFBO(gl, sim, sim, fmt, baseFmt, type, gl.NEAREST);
     this.divergence = createFBO(gl, sim, sim, fmt, baseFmt, type, gl.NEAREST);
+    this.surface = createFBO(gl, sim, sim, fmt, baseFmt, type, gl.LINEAR);
     this.curl = createFBO(gl, sim, sim, fmt, baseFmt, type, gl.NEAREST);
 
     this.dye = createDoubleFBO(gl, dye, dye, fmt, baseFmt, type, gl.LINEAR);
@@ -1827,6 +1884,7 @@ export class MilkFluidEngine {
 
   reset(seed = Math.random() * 50.0) {
     const gl = this.gl;
+    this.swing = 0;
     // Clear velocity & pressure
     const clearFbo = (fbo) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.fbo);
@@ -1873,6 +1931,13 @@ export class MilkFluidEngine {
     return Math.max(0, Math.min(1, (1 - smooth) * flowBoost));
   }
 
+  addedFill(dt, pour) {
+    if (!pour.active) return 0;
+    const float = this.computeFloatFactor(pour.height, pour.flow, pour.fillLevel);
+    const area = 0.16 + 0.84 * Math.pow(pour.flow, 1.75);
+    return pour.flow * this.physics.fillSpeed * (0.55 + 0.45 * float) * area * dt;
+  }
+
   /**
    * Advance fluid simulation by dt seconds with optional active milk pour.
    * pour = {
@@ -1887,14 +1952,14 @@ export class MilkFluidEngine {
    * }
    */
   step(dt, pour) {
-    const clampedDt = Math.min(dt, 1 / 30);
+    const clampedDt = Math.min(dt, 1 / 24);
     this.time += clampedDt;
 
-    // Substep when pouring & moving quickly so wiggles & pull-throughs are silky continuous
+    // Adaptive 1..4 substeps when pouring & moving quickly so tight Rosetta wiggles & fast curves stay silky
     const moveDist = pour.active
       ? Math.hypot(pour.cx - pour.prevCx, pour.cy - pour.prevCy)
       : 0;
-    const substeps = pour.active && moveDist > 0.03 ? 2 : 1;
+    const substeps = pour.active ? Math.min(4, Math.max(1, Math.ceil(moveDist / 0.015))) : 1;
     const subDt = clampedDt / substeps;
 
     for (let s = 0; s < substeps; s++) {
@@ -1915,39 +1980,63 @@ export class MilkFluidEngine {
     const floatFactor = isPouring
       ? this.computeFloatFactor(pour.height, pour.flow, pour.fillLevel)
       : 0;
+    const diveFactor = 1.0 - floatFactor;
     const headU = pour.headingX;
     const headV = -pour.headingY;
     const moveU = pour.vx * cupR;
     const moveV = -pour.vy * cupR;
     const moveSpeed = Math.hypot(moveU, moveV);
-    // Smooth transition: stationary high pour = 1.0 (submerges & shrinks white foam);
-    // brisk high pull-through cut = 0.26 (keeps sculpted stem crisp while trimming runaway tails!)
-    const cutSpeedT = Math.max(0, Math.min(1, (moveSpeed - 0.08) / 0.34));
-    const submergeScale = 1.0 - 0.74 * (cutSpeedT * cutSpeedT * (3 - 2 * cutSpeedT));
+    const forwardPush = Math.max(0, moveU * headU + moveV * headV);
+    const lateralSpeed = Math.abs(moveU * -headV + moveV * headU);
+    // Holding STILL = 0 (100% centered symmetric Dot & Heart circle!).
+    // Pushing forward (Tulip stacks) OR wiggling side-to-side (Rosetta / Swan / Butterfly wings) = 1:
+    // engages the forward wrapping spout jet so every swing curls forward & pulls crisp caramel veins between leaves!
+    const motionEngage = Math.min(1.0, Math.max(forwardPush * 5.2, lateralSpeed * 2.8));
+    // Retain lateral momentum through reversals, decay between pours.
+    const sweep = isPouring ? Math.min(1, lateralSpeed / 0.38) * floatFactor : 0;
+    this.swing += (sweep - this.swing) * (1 - Math.exp(-dt * (sweep > this.swing ? 48 : 7)));
+    const sheet = Math.min(1, this.swing * 1.11) * Math.min(1, Math.max(0, (pour.flow - 0.43) / 0.24));
+    const flowPush = Math.pow(Math.max(0, pour.flow), 1.75);
+    // Late-pour pitcher foam stratification (78-98% fill): slightly drier, stiffer surface so final dots & lines sit put!
+    const lateT = Math.max(0, Math.min(1, ((pour.fillLevel ?? 0.5) - 0.78) / 0.20));
+    const lateSmooth = lateT * lateT * (3 - 2 * lateT);
+    const lateExpandScale = 1.0 - 0.26 * lateSmooth;
+    const lateDampScale = 1.0 + 0.28 * lateSmooth;
 
-    // 1. Splat Pour Velocity (Expressive yet needle-sharp high-cut wake + lateral pinch + forward spout jet!)
+    // Smooth transition: stationary high pour = 1.0 (broadly submerges & shrinks white foam);
+    // brisk high pull-through cut = 0.06 (zero dark center slit, zero detached pinhead bead on Heart tip!)
+    const cutSpeedT = Math.max(0, Math.min(1, (moveSpeed - 0.07) / 0.28));
+    const submergeScale = 1.0 - 0.94 * (cutSpeedT * cutSpeedT * (3 - 2 * cutSpeedT));
+
+    // 1. Splat Pour Velocity (2-axis Height × Flow: trickle drawing, push/wiggle wrapping jet, lush Heart/Tulip cut!)
     if (isPouring) {
       const p = this.progs.splatVel;
       gl.useProgram(p.program);
       gl.uniform1i(p.uniforms.uVelocity, this.velocity.read.attach(0));
       gl.uniform2f(p.uniforms.uPoint, simU, simV);
 
-      const diveFactor = 1.0 - floatFactor;
-      // Expressive high-cut radius (~0.0195 UV) + responsive drag fraction (α ≈ 0.48):
-      // visibly sweeps & shapes Heart clefts and Tulip stems while lateral pinch keeps the exit tip razor sharp!
-      const velRadius = phy.pourRadius * (0.54 + 0.82 * floatFactor) * (0.88 + 0.18 * pour.flow);
+      const flowRadScale = 0.62 + 0.40 * Math.pow(pour.flow, 0.55);
+      // Low pours push a broader patch of surface foam than high cuts.
+      const velRadius = phy.pourRadius * (0.68 + 0.66 * floatFactor) * flowRadScale;
 
-      const cutVsWiggleScale = 0.62 - 0.10 * diveFactor;
+      // High cuts scale gently with flow (heavy = dramatic deep Heart cleft; trickle = delicate Swan beak flick!)
+      const flowCutScale = 0.74 + 0.32 * pour.flow;
+      const cutVsWiggleScale = 0.32 * floatFactor * (1 - sheet) + 0.54 * flowCutScale * diveFactor;
       const targetVelU = moveU * phy.pullDrag * cutVsWiggleScale;
       const targetVelV = moveV * phy.pullDrag * cutVsWiggleScale;
       const moveEngage = Math.min(1.0, moveSpeed * 5.8);
-      const dragBlend = moveEngage * Math.min(0.64, (0.34 + 0.28 * diveFactor) * Math.pow(pour.flow, 0.32));
+      // On trickle low pours, keep drag light so fine drawn lines never tug nearby finished wings.
+      // On instant release (pour.releasing), zero drag immediately so tiny dots snap off with zero accidental tail!
+      const lowFlowDrag = 0.34 * Math.pow(pour.flow, 0.85);
+      const highFlowDrag = 0.58 * Math.pow(pour.flow, 0.35) * (0.4 + 0.6 * cutSpeedT);
+      const rawBlend = moveEngage * (lowFlowDrag * floatFactor + highFlowDrag * diveFactor);
+      const dragBlend = pour.releasing ? 0 : 1 - Math.pow(1 - rawBlend, dt * 120);
 
       // Stationary low pour = pure symmetric radial bloom (perfect round Dot & Heart circle!).
-      // Pushing forward while pouring engages the forward wrapping jet so Tulip stacks wrap into sweeping crescents!
-      const forwardPush = Math.max(0, moveU * headU + moveV * headV);
-      const pushBoost = Math.min(1.0, forwardPush * 4.5);
-      const jetMag = (phy.streamMomentum * 0.45 + 0.58 * pushBoost) * pour.flow * floatFactor * dt * 2.6;
+      // Pushing forward (Tulip) OR wiggling sideways (Rosetta/Swan/Butterfly wings) at medium/heavy flow engages
+      // the forward wrapping jet so each ribbon pushes ahead & separates cleanly with crisp golden caramel veins!
+      const flowJetGate = Math.pow(pour.flow, 1.35);
+      const jetMag = (phy.streamMomentum * 0.25 * flowPush + 0.28 * motionEngage * (1 - sheet) * flowJetGate) * floatFactor * dt * 3.85;
 
       gl.uniform2f(p.uniforms.uTargetVel, targetVelU, targetVelV);
       gl.uniform1f(p.uniforms.uDragBlend, dragBlend);
@@ -1980,11 +2069,12 @@ export class MilkFluidEngine {
       this.velocity.swap();
     }
 
-    // 3. Viscous Velocity Diffusion (creamy milk shear coupling)
-    const viscAlpha = phy.viscosity * phy.viscosity * 1.15;
+    // 3. Non-Newtonian Viscous Velocity Diffusion (creamy shear-thinning milk cohesion)
+    const viscAlpha = phy.viscosity * phy.viscosity * 1.15 * (1.0 + 0.25 * lateSmooth);
     if (viscAlpha > 0.002) {
       const pVisc = this.progs.viscosity;
       gl.useProgram(pVisc.program);
+      gl.uniform1i(pVisc.uniforms.uDye, this.dye.read.attach(1));
       gl.uniform2f(pVisc.uniforms.uTexelSize, this.velocity.texelSizeX, this.velocity.texelSizeY);
       gl.uniform1f(pVisc.uniforms.uAlpha, viscAlpha);
       gl.uniform1f(pVisc.uniforms.uCupRadius, cupR);
@@ -2005,35 +2095,38 @@ export class MilkFluidEngine {
       // Pushing forward shifts the bloom slightly ahead so Tulip stacks wrap cleanly without merging backward!
       // On HIGH moving cuts: place the plunging downward sink slightly ahead of the stream (+0.008 * moveDir)
       // so it swallows the 2D pressure bow wave and pulls crema cleanly inward to sharpen the exiting Heart tip!
-      const diveFactor = 1.0 - floatFactor;
-      const forwardPush = Math.max(0, moveU * headU + moveV * headV);
-      const pushFrac = Math.min(1.0, forwardPush * 4.5);
-      const bloomOffset = 0.020 * floatFactor * pushFrac;
+      const pushFrac = motionEngage * Math.pow(Math.max(0, pour.flow), 1.25);
+      const bloomOffset = 0.026 * floatFactor * pushFrac;
       const moveDirU = moveSpeed > 0.04 ? moveU / moveSpeed : 0.0;
       const moveDirV = moveSpeed > 0.04 ? moveV / moveSpeed : 0.0;
-      const cutLeadOffset = 0.008 * diveFactor * Math.min(1.0, moveSpeed * 4.0);
+      const cutLeadOffset = 0.012 * diveFactor * Math.min(1.0, moveSpeed * 4.0);
       gl.uniform2f(
         pDiv.uniforms.uPourPoint,
         simU + headU * bloomOffset + moveDirU * cutLeadOffset,
         simV + headV * bloomOffset + moveDirV * cutLeadOffset
       );
 
-      // LOW POUR (< 2"): Positive volumetric expansion (+source) blooms white microfoam cleanly outward!
-      // HIGH POUR (> 2.5"): Real plunging subduction sink (-sink) pulls surface fluid INWARD & UNDER the espresso,
-      // pinching exiting Heart tips to a needle point and actively shrinking stationary white foam!
+      // LOW POUR (< 2"): Non-linear volumetric bloom (∝ flow^1.75 * lateStiffness)!
+      // When rapidly wiggling sideways (Rosetta), slightly moderate radial expansion so ribs stay crisp & veined!
+      // HIGH POUR (> 2.5"): Strong wide stationary hydrodynamic sink (-sink) visibly shrinks white blobs;
+      // on fast cuts, balanced leading sink cancels 2D bow-wave widening without pinching the tip into a string!
       let expandAmp = 0.0;
       let expandSigma = phy.pourRadius * 1.4;
       if (isPouring) {
-        const posBloom = phy.expansionPush * pour.flow * floatFactor * this.velocity.texelSizeX * 6.0;
+        const wiggleTrim = (1 - sheet) * (1 + 0.85 * motionEngage);
+        const posBloom =
+          phy.expansionPush * flowPush * floatFactor * lateExpandScale * wiggleTrim * this.velocity.texelSizeX * 7.8;
         const negPlunge =
           -phy.expansionPush *
           pour.flow *
           diveFactor *
           diveFactor *
           this.velocity.texelSizeX *
-          (1.15 + 1.05 * submergeScale);
+          (1.05 + 2.85 * submergeScale);
         expandAmp = posBloom + negPlunge;
-        expandSigma = phy.pourRadius * (0.72 * diveFactor + (1.40 + 0.24 * pour.flow) * floatFactor);
+        const sigmaFlow = 0.58 + 0.90 * Math.pow(pour.flow, 0.72);
+        const diveSigma = 0.84 + 0.86 * submergeScale;
+        expandSigma = phy.pourRadius * (diveSigma * diveFactor + sigmaFlow * floatFactor);
       }
 
       gl.uniform1f(pDiv.uniforms.uExpansion, expandAmp);
@@ -2069,25 +2162,45 @@ export class MilkFluidEngine {
       this.velocity.swap();
     }
 
-    // 7. Advect Velocity (with bottom-friction settling damping)
+    // 7. Advect Velocity (with bottom-friction + non-Newtonian microfoam rest damping + late-pour stiffening)
     {
       const pAdv = this.progs.advect;
       gl.useProgram(pAdv.program);
       gl.uniform1i(pAdv.uniforms.uVelocity, this.velocity.read.attach(0));
       gl.uniform1i(pAdv.uniforms.uSource, this.velocity.read.attach(1));
+      gl.uniform1i(pAdv.uniforms.uDye, this.dye.read.attach(2));
       gl.uniform1f(pAdv.uniforms.uDt, dt);
-      gl.uniform1f(pAdv.uniforms.uDamping, phy.damping);
+      gl.uniform1f(pAdv.uniforms.uDamping, phy.damping * lateDampScale);
       gl.uniform1f(pAdv.uniforms.uCupRadius, cupR);
       gl.uniform1f(pAdv.uniforms.uIsVelocity, 1.0);
       this._blit(this.velocity.write);
       this.velocity.swap();
     }
 
+    const push = Math.min(1, forwardPush * 10) * (1 - sheet) * floatFactor;
+    let transport = this.velocity.read;
+    if (isPouring && sheet + push > 0.001) {
+      const p = this.progs.surface;
+      gl.useProgram(p.program);
+      gl.uniform1i(p.uniforms.uVelocity, transport.attach(0));
+      const offset = phy.pourRadius * (1.55 * sheet + 2.1 * push);
+      gl.uniform2f(p.uniforms.uSourcePoint, simU - headU * offset, simV - headV * offset);
+      // The return flow develops only during a sustained, heavy lateral sweep.
+      const curl = sheet * Math.min(1, Math.max(0, (pour.flow - 0.68) / 0.11));
+      gl.uniform2f(p.uniforms.uJetDir, headU * curl, headV * curl);
+      gl.uniform1f(p.uniforms.uCore, phy.pourRadius * 1.12);
+      gl.uniform1f(p.uniforms.uFlux, (sheet * 0.025 + push * 0.008) * flowPush * floatFactor * phy.expansionPush * lateExpandScale);
+      gl.uniform1f(p.uniforms.uCupRadius, cupR);
+      this._blit(this.surface);
+      transport = this.surface;
+    }
+
     // 8. Advect Surface Dye / Microfoam using 2nd-order MacCormack (crisp edges!)
     {
       const pAdv = this.progs.advect;
       gl.useProgram(pAdv.program);
-      gl.uniform1i(pAdv.uniforms.uVelocity, this.velocity.read.attach(0));
+      gl.uniform1i(pAdv.uniforms.uVelocity, transport.attach(0));
+      gl.uniform1i(pAdv.uniforms.uDye, this.curl.attach(2));
       gl.uniform1f(pAdv.uniforms.uDamping, 0.0);
       gl.uniform1f(pAdv.uniforms.uCupRadius, cupR);
       gl.uniform1f(pAdv.uniforms.uIsVelocity, 0.0);
@@ -2105,7 +2218,7 @@ export class MilkFluidEngine {
       // Flux-limited error correction
       const pMac = this.progs.maccormack;
       gl.useProgram(pMac.program);
-      gl.uniform1i(pMac.uniforms.uVelocity, this.velocity.read.attach(0));
+      gl.uniform1i(pMac.uniforms.uVelocity, transport.attach(0));
       gl.uniform1i(pMac.uniforms.uPhiN, this.dye.read.attach(1));
       gl.uniform1i(pMac.uniforms.uPhiHat, this.dyeTemp1.attach(2));
       gl.uniform1i(pMac.uniforms.uPhiHat2, this.dyeTemp2.attach(3));
@@ -2121,13 +2234,25 @@ export class MilkFluidEngine {
       const pDye = this.progs.splatDye;
       gl.useProgram(pDye.program);
       gl.uniform1i(pDye.uniforms.uDye, this.dye.read.attach(0));
-      const forwardPush = Math.max(0, moveU * headU + moveV * headV);
-      const dyeOffset = 0.009 * floatFactor * Math.min(1.0, forwardPush * 4.5);
+      const dyeOffset = 0.012 * floatFactor * motionEngage * Math.pow(pour.flow, 1.25);
       gl.uniform2f(pDye.uniforms.uPoint, simU + headU * dyeOffset, simV + headV * dyeOffset);
-      const foamRadius = phy.pourRadius * (0.52 + 0.32 * pour.flow) * (0.68 + 0.30 * floatFactor);
+      // True mass-conservation speed-thinning + flow-rate width scaling:
+      // - Stationary low pour = plump Dot / Heart base / Butterfly dome (~0.028 UV)
+      // - Stationary trickle = crisp tiny accent dot (~0.020 UV)
+      // - Gliding trickle = vivid solid opaque hairline for Swan necks & Butterfly antennae (~0.013 UV)
+      // - Rapid lateral Rosetta wiggle = crisp thin ~0.012 UV ribs leaving clean golden crema veins between leaves!
+      const flowR = (0.38 + 0.50 * Math.pow(pour.flow, 0.76)) * (1 - 0.13 * sheet + 0.65 * Math.max(0, 1 - pour.flow / 0.55));
+      const speedThin = 1.0 / Math.sqrt(1.0 + moveSpeed * 1.95);
+      const foamRadius =
+        phy.pourRadius * flowR * (0.76 + 0.24 * floatFactor) * (1.0 - 0.40 * floatFactor * (1.0 - speedThin));
       gl.uniform1f(pDye.uniforms.uRadius, foamRadius);
       gl.uniform1f(pDye.uniforms.uFloatFactor, floatFactor);
-      gl.uniform1f(pDye.uniforms.uFlowAmount, pour.flow * dt * 2.35);
+      // Opaque microfoam on contact for low pours (scaled cleanly so crisp edges stay sharp without bloating);
+      // high-pour subduction intensity scales cleanly with pour.flow.
+      const contact = Math.min(1, pour.flow / 0.25);
+      const deposition = contact * (1.45 + 3.5 * Math.min(1,moveSpeed*3) + 4 * sheet);
+      const depositFlow = pour.flow * 1.35 * diveFactor + deposition * floatFactor;
+      gl.uniform1f(pDye.uniforms.uFlowAmount, depositFlow * dt * 2.65);
       gl.uniform1f(pDye.uniforms.uFoamRichness, phy.foamRichness);
       gl.uniform1f(pDye.uniforms.uFillLevel, pour.fillLevel);
       gl.uniform1f(pDye.uniforms.uSubmergeScale, submergeScale);
@@ -2143,11 +2268,15 @@ export class MilkFluidEngine {
     const [simU, simV] = this.cupToSimUv(pour.cx, pour.cy);
     const { tiltRad, liquidZ } = getCupTiltState(fillLevel);
     const p3d = getPitcher3DState(pour, fillLevel);
+    if (pour.tipView) updateTipCamera(p3d);
+    else if (this.wasTipView) updateCameraFromPhysics(this.physics);
+    this.wasTipView = pour.tipView;
 
     gl.useProgram(p.program);
     gl.uniform1i(p.uniforms.uDye, this.dye.read.attach(0));
     gl.uniform2f(p.uniforms.uDyeTexelSize, this.dye.texelSizeX, this.dye.texelSizeY);
     gl.uniform2f(p.uniforms.uResolution, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.uniform1i(p.uniforms.uTipView, pour.tipView ? 1 : 0);
     gl.uniform3fv(p.uniforms.uCamPos, CUP_3D.camPos);
     gl.uniform3fv(p.uniforms.uCamFwd, CAM_BASIS.f);
     gl.uniform3fv(p.uniforms.uCamRight, CAM_BASIS.r);

@@ -193,6 +193,42 @@ function handleRequest(req, res) {
     return;
   }
 
+  // Local-only physics benchmark capture: ?bench=1 POSTs its 4x2 contact sheet PNG here for offline review
+  if (urlPath === '/__bench' && req.method === 'POST') {
+    const remote = req.socket.remoteAddress || '';
+    const isLocal = remote === '127.0.0.1' || remote === '::1' || remote === '::ffff:127.0.0.1';
+    if (!isLocal) {
+      res.writeHead(403, { 'Content-Length': 9 });
+      res.end('Forbidden');
+      return;
+    }
+    const chunks = [];
+    let size = 0;
+    req.on('data', (c) => {
+      size += c.length;
+      if (size < 25 * 1024 * 1024) chunks.push(c);
+    });
+    req.on('end', () => {
+      try {
+        const payload = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        const b64 = String(payload.png || '').replace(/^data:image\/png;base64,/, '');
+        const dir = path.join(__dirname, '.bench');
+        fs.mkdirSync(dir, { recursive: true });
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+        fs.writeFileSync(path.join(dir, 'latest.png'), Buffer.from(b64, 'base64'));
+        fs.writeFileSync(path.join(dir, `bench-${stamp}.png`), Buffer.from(b64, 'base64'));
+        fs.writeFileSync(path.join(dir, 'latest.json'), JSON.stringify(payload.meta || {}, null, 2));
+        console.log(`  [Bench] Saved contact sheet (${payload.meta?.title || ''})`);
+        res.writeHead(200, { 'Content-Length': 2 });
+        res.end('ok');
+      } catch (err) {
+        res.writeHead(400, { 'Content-Length': 11 });
+        res.end('Bad Request');
+      }
+    });
+    return;
+  }
+
   const filePath = path.join(__dirname, urlPath === '/' ? 'index.html' : urlPath);
   const resolved = path.resolve(filePath);
   if (!resolved.startsWith(__dirname)) {

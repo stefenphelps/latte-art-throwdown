@@ -52,9 +52,12 @@
 
         <!-- Subtle Controls Whisper (fades out completely once you start pouring!) -->
         <div id="controlWhisper" class="control-whisper">
-          Hold click to pour · <strong>S/↓</strong> dip low for foam · <strong>W/↑</strong> lift high to dive &amp; cut · <strong>A/D</strong> wiggle
+          Hold click to pour · <strong>S/↓</strong> low · <strong>W/↑</strong> high · <strong>A/D</strong> wiggle · <strong>Scroll / 1-3</strong> flow · <strong>Q/E</strong> spin
         </div>
 
+        <label id="touchHeight" hidden>Height
+          <input id="heightRange" type="range" min="0" max="1" step="0.01" value="0.8">
+        </label>
         <!-- Subtle Serve Button (appears gently in bottom-right once milk has been poured) -->
         <button id="btnServe" class="ghost-serve-btn" hidden title="Serve Latte (Enter)">Serve ✓</button>
       </div>
@@ -71,7 +74,7 @@
       </div>
 
       <div class="drawer-scroll">
-        <div class="drawer-section-title">Camera Angle</div>
+        <div id="cameraTitle" class="drawer-section-title">Camera Angle</div>
         <div class="preset-row" id="cameraPresetRow"></div>
         <div class="sliders-list" id="cameraSliders"></div>
 
@@ -91,12 +94,12 @@
       <div class="modal-card">
         <h3>Gyroscope Pitcher Mode</h3>
         <p id="gyroModalMsg">
-          Hold your phone like a barista's pitcher. Tilt forward to pour, roll/sweep to wiggle, and hold the screen to dip within 2" for white foam.
+          Hold still to center the pitcher. Move left, right, forward or back to aim. Lower your phone to float foam and lift to cut. Tap ⌖ to recenter.
         </p>
         <div class="gyro-tips">
           <div><strong>Tilt Forward</strong> → Pour speed (0–100%)</div>
-          <div><strong>Roll / Sweep</strong> → Left/Right wiggle</div>
-          <div><strong>Hold Screen</strong> → &lt; 2" Float foam · Release = High dive/cut</div>
+          <div><strong>Roll / Twist</strong> → Fine aim across / along the cup</div>
+          <div><strong>Hold Screen</strong> → Dip low · Drag vertically to adjust reach</div>
         </div>
         <div class="modal-actions">
           <button id="btnCancelGyro" class="secondary-btn">Stay Touch</button>

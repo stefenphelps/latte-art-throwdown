@@ -10,7 +10,7 @@ export const CUP_3D = {
   rimInnerR: 0.84,
   wallThick: 0.095,
   pivotZ: 0.44,
-  maxTiltDeg: 34,
+  maxTiltDeg: 24,
 
   // 12oz sleek stainless-steel barista steaming pitcher (WPM / Fellow Eddy proportions)
   pitcherHeight: 1.18,
@@ -89,7 +89,7 @@ export function updateCameraFromPhysics(physics) {
 updateCameraFromPhysics({ camElevationDeg: 48, camAzimuthDeg: -32, camZoom: 1.54 });
 
 /**
- * Compute automatic barista cup tilt (34° -> 0° as cup fills) and gravity-level
+ * Compute automatic barista cup tilt (24° -> 0° as cup fills) and gravity-level
  * horizontal coffee surface height Z in World Space.
  */
 export function getCupTiltState(fillLevel) {
@@ -123,12 +123,12 @@ export function getPitcher3DState(pour, fillLevel) {
   const scx = pour.screenCx ?? pour.cx ?? 0;
   const scy = pour.screenCy ?? pour.cy ?? 0;
   const pourWx = scx * rSlice;
-  const pourWy = sliceCenterY - scy * rSlice;
+  const pourWy = sliceCenterY - scy * rSlice / Math.cos(tiltRad);
   const pourWz = liquidZ;
 
   const h = Math.max(0, Math.min(1, pour.height ?? 0.1));
   const flow = Math.max(0, Math.min(1, pour.flow ?? 0));
-  const activeBlend = Math.min(1, flow * 5.0);
+  const activeBlend = pour.tipView ? 1 : Math.min(1, flow * 5.0);
 
   // Pitcher approaches from the BOTTOM (-Y), V-spout pointing FORWARD (+Y) straight into the mug!
   const activeSpoutX = pourWx;
@@ -147,9 +147,9 @@ export function getPitcher3DState(pour, fillLevel) {
   const spoutWz = restSpoutZ + (activeSpoutZ - restSpoutZ) * activeBlend;
 
   // Pitcher pouring tilt forward (+Y) around World +X:
-  // Resting upright (~8° ready), pouring (~42° to ~56° forward so flared belly stays clear & compact!)
+  // Visibly communicates flow rate with zero UI clutter (~30° gentle trickle -> ~58° heavy pour!)
   const restTilt = 8;
-  const pourTilt = 42 + flow * 16;
+  const pourTilt = 30 + flow * 28;
   const pitcherTiltRad = ((restTilt + (pourTilt - restTilt) * activeBlend) * Math.PI) / 180;
 
   // Horizontal gravity-leveled steamed milk Z inside the pitcher
@@ -161,6 +161,19 @@ export function getPitcher3DState(pour, fillLevel) {
     pitcherTiltRad,
     pitcherMilkZ,
   };
+}
+
+// Keep the eye just above the lip. A wide lens at low height keeps the
+// coffee in view, and the stream enters from the bottom of the screen.
+export function updateTipCamera({ spoutWorld, pourWorld, pitcherTiltRad }) {
+  const [x,y,z] = spoutWorld;
+  CUP_3D.camPos = [x, y + 0.17, z + 0.055];
+  const depth = CUP_3D.camPos[2] - pourWorld[2];
+  const forward = 0.06 + 0.13 * Math.sin(pitcherTiltRad);
+  CAM_BASIS.f = normalize3([0, forward, -1]);
+  CAM_BASIS.r = [1, 0, 0];
+  CAM_BASIS.u = cross3(CAM_BASIS.r, CAM_BASIS.f);
+  CUP_3D.fovScale = depth / (0.55 + 0.46 * depth);
 }
 
 export function worldToMugLocal(wx, wy, wz, tiltRad, cupAngle) {
@@ -219,7 +232,7 @@ export function raycastViewportToCoffee(nx, ny, viewW, viewH, fillLevel, cupAngl
   const rSlice = CUP_3D.rimInnerR * 0.96;
 
   const screenCx = wx / rSlice;
-  const screenCy = -(wy - sliceCenterY) / rSlice;
+  const screenCy = -(wy - sliceCenterY) * Math.cos(tiltRad) / rSlice;
 
   const [mx, my] = worldToMugLocal(wx, wy, wz, tiltRad, cupAngle);
   const localCx = mx / rSlice;
@@ -260,6 +273,6 @@ export function cupScreenToViewportNorm(scx, scy, viewW, viewH, fillLevel) {
   const sliceCenterY = -(liquidZ - CUP_3D.pivotZ) * Math.tan(tiltRad);
   const rSlice = CUP_3D.rimInnerR * 0.96;
   const wx = scx * rSlice;
-  const wy = sliceCenterY - scy * rSlice;
+  const wy = sliceCenterY - scy * rSlice / Math.cos(tiltRad);
   return worldToViewportNorm(wx, wy, liquidZ, viewW, viewH);
 }

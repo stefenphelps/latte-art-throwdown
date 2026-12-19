@@ -58,7 +58,7 @@ export const DEFAULT_PHYSICS = {
   // 0.29 norm ≈ 2.1 inches above coffee surface: must get within ~2 inches for foam to float!
   floatHeightCutoff: 0.29,  // Height below which milk floats as crisp white microfoam (~2.1")
   foamRichness: 0.96,       // Density/opacity rate of white microfoam deposition
-  fillSpeed: 0.112,         // Cup fill rate per second at 100% low flow (allows full 4-stack tulip!)
+  fillSpeed: 0.185,         // Cup fill rate per second at 100% heavy low flow (scales by stream area!)
 
   // Live 3D Camera Angle (over-the-left-shoulder barista view: bottom pitcher never blocks the coffee!)
   camElevationDeg: 48,      // 18° low side-angle .. 76° overhead
@@ -67,8 +67,8 @@ export const DEFAULT_PHYSICS = {
 
   // Gyroscope & compass ergonomics
   gyroTiltSensitivity: 1.0, // Pitch forward sensitivity (flow speed)
-  gyroRollSensitivity: 1.15,// Wrist roll + compass yaw sensitivity (X-axis wiggle)
-  gyroCompassBlend: 0.45,   // Blend compass yaw (alpha) into X wiggle alongside wrist roll (gamma)
+  gyroRollSensitivity: 1.15,// Wrist roll sensitivity (X-axis wiggle)
+  gyroCompassBlend: 0.45,   // Yaw sensitivity for forward and backward reach
 };
 
 export const PHYSICS_PRESETS = {
@@ -240,14 +240,14 @@ export const PHYSICS_SLIDERS = [
     min: 0.5,
     max: 2.2,
     step: 0.05,
-    desc: 'Phone wrist-roll / compass sensitivity for rosetta side-to-side wiggle.',
+    desc: 'Phone wrist-roll sensitivity for rosetta side-to-side wiggle.',
   },
   {
     key: 'gyroCompassBlend',
-    label: 'Compass Yaw Assist',
+    label: 'Twist Reach',
     min: 0.0,
     max: 1.0,
     step: 0.05,
-    desc: 'How much compass horizontal sweep (alpha) blends with wrist roll (gamma) on phones.',
+    desc: 'Adjust how far a twist moves the spout toward or away from you.',
   },
 ];

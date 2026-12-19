@@ -68,7 +68,8 @@ export class OverlayRenderer {
       const [impX, impY] = this.viewportNormToPx(impNx, impNy);
       const refSize = Math.min(stageW, stageH) * 0.62;
       const isFloating = floatFactor > 0.45;
-      const baseR = 0.013 * refSize;
+      const flowSetting = Math.max(0.18, Math.min(1.0, pour.flowSetting ?? 0.76));
+      const baseR = (0.0055 + 0.0105 * flowSetting) * refSize;
 
       ctx.save();
       ctx.beginPath();
