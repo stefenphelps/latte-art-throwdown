@@ -11,7 +11,7 @@ const scenes = {
   perc:      ['#ffa9d1','#221a5b','#ff99cc','SAVANNAH','bolt'],
   valor:     ['#cedbf2','#fffdf3','#3e59a1','ALPHARETTA','wave'],
   buddy:     ['#d2c4ab','#f6f3eb','#25231e','TAMPA','paw'],
-  retro:     [null,'#ffebbd','#ae4127','BROOKSVILLE • 194 FT','peaks'],
+  retro:     [null,'#e7e4d1','#892617','BROOKSVILLE • 194 FT','peaks'],
   foxtail:   ['#ab7551','#f6e5c7','#39251f','WINTER PARK','tail'],
   gothic:    [null,'#15131b','#eadac2','COFFEE & ODDITIES','skull'],
   onyx:      ['#e9e7de','#272425','#dcb96e','ROGERS HQ','gem'],
@@ -128,7 +128,7 @@ export function paintCounter(level, mark) {
     ctx.save();
     ctx.translate(x,y);
     ctx.rotate(a);
-    block(-8,-12,16,27,8,'#70402a',outline);
+    block(-8,-12,16,27,8,'#70402a','#402c35');
     ctx.strokeStyle='#e4a564';
     ctx.stroke(new Path2D('M-1 -10C8 -2 -8 5 1 12'));
     ctx.restore();
@@ -136,7 +136,7 @@ export function paintCounter(level, mark) {
   return {
     table: canvas,
     bag: paintLabel(bag,ink,origin,symbol,sign,theme,mark),
-    wall: paintWall(theme,accent,ink,motif),
+    ...paintWall(theme,accent,ink,motif),
   };
 }
 
@@ -175,6 +175,6 @@ function paintLabel(bag,ink,origin,symbol,sign,theme,mark) {
   }
   ctx.font='bold 10px Verdana,sans-serif';
   ctx.fillText('WHOLE BEAN',0,62);
-  if (theme==='retro') ['#287877','#c45131','#f8ac43'].forEach((c,i)=>{ ctx.fillStyle=c; ctx.fillRect(-58,29+i*6,116,6); });
+  if (theme==='retro') ['#17495f','#892617','#d34f34','#db8716'].forEach((c,i)=>{ ctx.fillStyle=c; ctx.fillRect(-58,28+i*5,116,5); });
   return label;
 }

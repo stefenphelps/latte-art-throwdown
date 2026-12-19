@@ -6,6 +6,7 @@
 // - 4-channel surface state: R=foam, G=crema, B=milkBase, A=thickness
 // - Procedural espresso crema marbling + 3D normal-mapped glossy coffee rendering
 
+import { CAFE_SCENE } from './cafeScene.js';
 import { MUG_LAYOUT } from './physicsConfig.js';
 import { CAM_BASIS, CUP_3D, getCupTiltState, getPitcher3DState, updateTipCamera, updateCameraFromPhysics } from './cup3d.js';
 
@@ -648,6 +649,10 @@ const float P_WALL = 0.017;
 const vec3 SPOUT_LOCAL = vec3(0.0, 0.54, 1.17);
 
 uniform sampler2D uCounter;
+uniform sampler2D uWall;
+uniform sampler2D uOutside;
+uniform sampler2D uBag;
+uniform bool uHasShop;
 uniform vec3 uShopColor;
 uniform bool uGothic;
 uniform bool uRetro;
@@ -677,6 +682,8 @@ float smin(float a, float b, float k) {
   return mix(b, a, h) - k * h * (1.0 - h);
 }
 
+${CAFE_SCENE}
+
 // Woven gingham outside a round, stitched café mat. Fade checks at grazing
 // angles to avoid flicker when the camera follows the pitcher.
 vec3 cafeTable(vec2 pos) {
@@ -690,15 +697,16 @@ vec3 cafeTable(vec2 pos) {
   } else if (uRetro) {
     // Curving sunset stripes on the counter.
     float band = abs(pos.y - 0.28*sin(pos.x*1.3) + 0.12);
-    cloth = mix(PAPER,vec3(0.98,0.84,0.58),0.20*(checks.x+checks.y));
-    cloth = mix(cloth,vec3(0.13,0.42,0.40),1.0-smoothstep(0.75,0.765,band));
-    cloth = mix(cloth,vec3(0.78,0.29,0.18),1.0-smoothstep(0.56,0.575,band));
-    cloth = mix(cloth,vec3(0.95,0.47,0.20),1.0-smoothstep(0.37,0.385,band));
-    cloth = mix(cloth,vec3(1.0,0.74,0.28),1.0-smoothstep(0.18,0.195,band));
+    cloth = mix(vec3(231,228,209)/255.0,vec3(227,220,197)/255.0,0.20*(checks.x+checks.y));
+    cloth = mix(cloth,vec3(23,73,95)/255.0,1.0-smoothstep(0.75,0.765,band));
+    cloth = mix(cloth,vec3(137,38,23)/255.0,1.0-smoothstep(0.56,0.575,band));
+    cloth = mix(cloth,vec3(211,79,52)/255.0,1.0-smoothstep(0.37,0.385,band));
+    cloth = mix(cloth,vec3(219,135,22)/255.0,1.0-smoothstep(0.18,0.195,band));
   }
   // Map the illustrated counter onto the horizontal world plane. The UV
   // transform aligns it with the default camera, not the rotating cup.
-  vec2 tableUV = vec2(dot(pos,vec2(0.848,-0.53)),dot(pos,vec2(-0.53,-0.848)))/12.0+0.5;
+  vec2 xy = barSpace(vec3(pos,0.0)).xy;
+  vec2 tableUV = vec2(xy.x,-xy.y)/12.0+0.5;
   vec4 decor = texture(uCounter,tableUV);
   cloth = mix(cloth,decor.rgb,decor.a);
   float r = length(pos);
@@ -710,6 +718,7 @@ vec3 cafeTable(vec2 pos) {
   mat = mix(mat,PAPER,stitch);
   mat = mix(mat,INK,smoothstep(1.318-edge,1.318+edge,r));
   cloth *= 0.84+0.16*smoothstep(1.31,1.46,length(pos-vec2(0.04,-0.05)));
+  if (uHasShop) cloth *= counterLight(xy);
   return mix(mat,cloth,smoothstep(1.34-edge,1.34+edge,r));
 }
 
@@ -1129,6 +1138,35 @@ void main() {
   if (tPMilk < tBest) { tBest = tPMilk; hitMat = 4; }
   if (tStream < tBest) { tBest = tStream; hitMat = 5; }
 
+  if (uHasShop) {
+    vec3 eye = barSpace(ro);
+    vec3 ray = barSpace(rd);
+    float limit = rd.z < -0.0005 ? min(tBest,-ro.z/rd.z) : tBest;
+    if (ray.y > 0.0001) {
+      float wall = (WALL_Y-eye.y)/ray.y;
+      if (wall > 0.0 && wall < limit) {
+        vec3 w = eye+wall*ray;
+        bgCol = cafeWall(w.xz,ray);
+        limit = wall;
+        hitMat = 0;
+      }
+    }
+    eye -= BAG_BASE;
+    vec2 bounds = intersectSphere(eye,ray,vec3(0.0,0.0,0.92),1.2);
+    float t = max(0.0,bounds.x);
+    limit = min(limit,bounds.y);
+    for (int i=0;i<48;i++) {
+      if (t>=limit) break;
+      vec3 point = eye+t*ray;
+      float d = pouch(point);
+      if (d<0.0015) {
+        bgCol = pouchColor(point,ray);
+        hitMat = 0;
+        break;
+      }
+      t += 0.68*d;
+    }
+  }
   vec3 finalCol = bgCol;
   vec3 viewDir = -rd;
 
@@ -1293,7 +1331,7 @@ void main() {
     }
     if (uGothic) enamel = vec3(0.08,0.07,0.1) + enamel*0.26;
     if (uRetro && hitP.z > 0.22 && hitP.z < 0.49) {
-      enamel = hitP.z < 0.31 ? uShopColor : hitP.z < 0.40 ? vec3(0.95,0.47,0.20) : vec3(1.0,0.74,0.28);
+      enamel = hitP.z < 0.31 ? vec3(137,38,23)/255.0 : hitP.z < 0.40 ? vec3(211,79,52)/255.0 : vec3(219,135,22)/255.0;
     }
     if (innerWall) enamel *= 0.62;
     float reflection = 1.0-smoothstep(0.044,0.063,abs(facing-0.78));
@@ -1480,7 +1518,7 @@ export class MilkFluidEngine {
       throw new Error('WebGL2 is required for the milk fluid simulation.');
     }
     this.gl = gl;
-    this.counterTexture = gl.createTexture();
+    this.counterTextures = Array.from({length:4}, () => gl.createTexture());
     this.setCounter(null);
 
     // Enable float/half-float render targets
@@ -1968,18 +2006,23 @@ export class MilkFluidEngine {
     }
   }
 
-  setCounter(canvas) {
+  setCounter(scene) {
     const gl = this.gl;
+    this.hasShop = !!scene;
     gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.counterTexture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    if (canvas) {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
-    } else {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
-    }
-    gl.generateMipmap(gl.TEXTURE_2D);
+    const layers = [scene?.table, scene?.bag, scene?.wall, scene?.outside];
+    this.counterTextures.forEach((texture, index) => {
+      const canvas = layers[index];
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      if (canvas) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+      }
+      gl.generateMipmap(gl.TEXTURE_2D);
+    });
     gl.activeTexture(gl.TEXTURE0);
   }
 
@@ -1997,9 +2040,13 @@ export class MilkFluidEngine {
     gl.uniform1i(p.uniforms.uDye, this.dye.read.attach(0));
     gl.uniform2f(p.uniforms.uDyeTexelSize, this.dye.texelSizeX, this.dye.texelSizeY);
     gl.uniform2f(p.uniforms.uResolution, gl.drawingBufferWidth, gl.drawingBufferHeight);
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.counterTexture);
-    gl.uniform1i(p.uniforms.uCounter, 1);
+    gl.uniform1i(p.uniforms.uHasShop, this.hasShop ? 1 : 0);
+    const samplers = [p.uniforms.uCounter, p.uniforms.uBag, p.uniforms.uWall, p.uniforms.uOutside];
+    this.counterTextures.forEach((texture, index) => {
+      gl.activeTexture(gl.TEXTURE1 + index);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.uniform1i(samplers[index], 1 + index);
+    });
     gl.uniform1i(p.uniforms.uTipView, pour.tipView ? 1 : 0);
     gl.uniform1i(p.uniforms.uGothic, this.shopTheme === 'gothic' ? 1 : 0);
     gl.uniform1i(p.uniforms.uRetro, this.shopTheme === 'retro' ? 1 : 0);

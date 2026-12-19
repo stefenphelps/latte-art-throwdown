@@ -4,7 +4,7 @@ export function paintWall(theme,accent,ink,motif) {
   const wall = document.createElement('canvas');
   wall.width = 2048;
   wall.height = 768;
-  const ctx = wall.getContext('2d');
+  let ctx = wall.getContext('2d');
   ctx.scale(wall.width/1200,wall.height/450);
   ctx.translate(600,450);
   ctx.lineJoin = ctx.lineCap = 'round';
@@ -48,10 +48,27 @@ export function paintWall(theme,accent,ink,motif) {
   ctx.save();
   rect(-309,-345,498,337,8,'#1a142557');
   rect(-312,-350,496,333,7,trim,line,4);
-  rect(-301,-339,474,315,2,gradient(-235,-35,dark?'#302b51':'#7acfd8',dark?'#ce919e':'#fff0b5'),line,3);
+  rect(-301,-339,474,315,2,null,line,3);
   ctx.beginPath();
   ctx.rect(-300,-338,472,313);
   ctx.clip();
+  ctx.clearRect(-300,-338,472,313);
+
+  // Three wide strips in a single atlas. Overscan keeps the edges outside
+  // the window, even at the most oblique camera settings.
+  const outside = document.createElement('canvas');
+  outside.width = 1024;
+  outside.height = 1536;
+  ctx = outside.getContext('2d');
+  function layer(i) {
+    ctx.setTransform(1024/900,0,0,512/450,500*1024/900,512*(i+1));
+    ctx.beginPath();
+    ctx.rect(-500,-450,900,450);
+    ctx.clip();
+  }
+  ctx.save();
+  layer(0);
+  rect(-500,-450,900,450,0,gradient(-235,-35,dark?'#302b51':'#7acfd8',dark?'#ce919e':'#fff0b5'));
   oval(-168,-137,40,40,dark?'#ffeabc':'#fff3b3');
   if (dark) {
     oval(-154,-149,38,38,'#76618a');
@@ -59,17 +76,23 @@ export function paintWall(theme,accent,ink,motif) {
   } else {
     path('M-270 -155q10 -14 33 -10q12 -38 49 -10q18 -5 28 20ZM20 -120q14 -20 33 -15q19 -32 49 -3q27 -5 37 18Z','#fff9e7');
   }
-  path('M-310 -74L-243 -119L-176 -71L-65 -168L38 -83L106 -114L176 -70V0H-310Z',dark?'#675178':'#85bcb8');
+  ctx.restore();
+  ctx.save();
+  layer(1);
+  path('M-500 -70L-389 -149L-310 -74L-243 -119L-176 -71L-65 -168L38 -83L106 -114L176 -70L270 -139L400 -72V0H-500Z',dark?'#675178':'#85bcb8');
   path('M-115 -124L-65 -168L-11 -123L-57 -137L-72 -125L-79 -135Z',dark?'#a189ac':'#eef5dc');
-  path('M-310 -89Q-199 -127 -68 -67Q48 -132 180 -68V0H-310Z',dark?'#443b61':'#559a86');
-  path('M-310 -55Q-179 -100 -26 -55Q72 -81 180 -49V0H-310Z',dark?'#302944':'#a2c77b');
-  for (let i=0;i<26;i++) {
+  path('M-500 -82L-310 -89Q-199 -127 -68 -67Q48 -132 180 -68Q280 -135 400 -94V0H-500Z',dark?'#443b61':'#559a86');
+  ctx.restore();
+  layer(2);
+  path('M-500 -54L-310 -55Q-179 -100 -26 -55Q72 -81 180 -49L400 -69V0H-500Z',dark?'#302944':'#a2c77b');
+  for (let i=-8;i<36;i++) {
     ctx.save();
-    ctx.translate(-303+i*20,-24-(i*17)%22);
-    ctx.scale(0.6+(i*7)%11/10,0.7+(i*13)%16/10);
+    ctx.translate(-303+i*20,-24-((i+22)*17)%22);
+    ctx.scale(0.6+((i+11)*7)%11/10,0.7+((i+16)*13)%16/10);
     path('M-14 0L-6 -13H-12L0 -35L12 -13H6L14 0Z',dark?'#262237':i%2?'#397965':'#437460');
     ctx.restore();
   }
+  ctx = wall.getContext('2d');
   path('M-280 -25L-99 -338H-60L-240 -25ZM-217 -25L-36 -338H-23L-204 -25ZM17 -25L172 -293V-204L69 -25Z','#ffffff1f');
   ctx.restore();
   for(const x of [-188,-65,57]) rect(x,-340,8,316,0,trim,line,2);
@@ -80,7 +103,7 @@ export function paintWall(theme,accent,ink,motif) {
   // A single location-specific display to the right of the window.
   ctx.translate(279,0);
   if (theme==='retro' || theme==='foxtail' || theme==='lab') {
-    const pot = theme==='retro' ? '#f8c957' : '#ea8954';
+    const pot = theme==='retro' ? '#ffb400' : '#ea8954';
     oval(0,-3,52,7,'#29192855');
     for (const [x,y] of [[-67,-121],[74,-102],[29,-163],[-26,-183],[57,-145],[-48,-150],[-70,-83],[16,-120]]) {
       const midX=x*0.48, midY=y+24;
@@ -155,5 +178,5 @@ export function paintWall(theme,accent,ink,motif) {
       motif(ctx,({tiger:'tiger',starbucks:'star',valor:'wave',buddy:'paw'})[theme],trim);
     }
   }
-  return wall;
+  return {wall, outside};
 }

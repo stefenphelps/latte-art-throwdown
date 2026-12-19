@@ -6,6 +6,28 @@ vec3 barSpace(vec3 p) {
   return vec3(0.848048*p.x-0.529919*p.y,0.529919*p.x+0.848048*p.y,p.z);
 }
 
+vec4 landscape(vec2 xz, float layer) {
+  vec2 uv = vec2((xz.x+5.0)/9.0,1.0-xz.y/4.5);
+  uv = clamp(uv,0.002,0.998);
+  return textureLod(uOutside,vec2(uv.x,(uv.y+layer)/3.0),0.0);
+}
+
+vec3 cafeWall(vec2 xz,vec3 ray) {
+  vec4 frame = textureLod(uWall,vec2(0.5+xz.x/12.0,1.0-xz.y/4.5),0.0);
+  if (frame.a >= 0.999) return frame.rgb;
+
+  // Compare the current sight line through the pane with the original
+  // viewpoint. More distant layers travel farther behind the fixed frame.
+  vec2 reference = (xz-vec2(0.117,3.607))/4.71;
+  vec2 view = clamp(ray.xz/ray.y-reference,vec2(-0.9,-0.4),vec2(0.9,0.4));
+  vec2 lean = barSpace(uSpoutWorld).xy*vec2(0.15,0.08);
+  vec3 sky = landscape(xz+view*1.45+lean*0.20,0.0).rgb;
+  vec4 ridge = landscape(xz+view*0.78+lean*0.60,1.0);
+  vec4 trees = landscape(xz+view*0.25+lean,2.0);
+  vec3 hills = mix(sky,ridge.rgb,ridge.a);
+  return mix(mix(hills,trees.rgb,trees.a),frame.rgb,frame.a);
+}
+
 float counterLight(vec2 xy) {
   vec2 dp = xy-BAG_BASE.xy;
   float contact = length(dp/vec2(0.59,0.41));

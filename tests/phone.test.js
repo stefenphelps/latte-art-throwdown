@@ -114,3 +114,44 @@ test('active and idle spout views agree with raycast and rotated guides', () => 
   updateCameraFromPhysics(DEFAULT_PHYSICS);
   close(CUP_3D.fovScale, DEFAULT_PHYSICS.camZoom);
 });
+
+test('pinch changes height independently and either finger can resume aim', () => {
+  globalThis.window = new EventTarget();
+  try {
+    for (const mode of ['gyro','pointer']) {
+      for (const firstUp of [1,2]) {
+        const stage = new EventTarget();
+        stage.getBoundingClientRect = () => ({left:0, top:0, width:400, height:740});
+        stage.classList = {remove() {}, add() {}};
+        const p = new PitcherController(stage, DEFAULT_PHYSICS);
+        p.mode = mode;
+        p.gyroActive = mode === 'gyro';
+        const touch = (type,pointerId,clientX) => stage.dispatchEvent(
+          Object.assign(new Event(type), {pointerId, pointerType:'touch', button:0, clientX, clientY:370}));
+        touch('pointerdown',1,200);
+        const aim = [p.targetCx,p.targetCy];
+        touch('pointerdown',2,270);
+        touch('pointermove',2,354);
+        close(p.targetHeight,0.30);
+        touch('pointermove',1,120);
+        close(p.targetHeight,0);
+        touch('pointermove',1,162);
+        close(p.targetHeight,0.25);
+        assert.deepEqual([p.targetCx,p.targetCy],aim);
+        touch('pointerup',firstUp,firstUp===1?162:354);
+        touch('lostpointercapture',firstUp,0);
+        const survivor = 3-firstUp;
+        const x = survivor===1 ? 162 : 354;
+        touch('pointermove',survivor,x);
+        assert.deepEqual([p.targetCx,p.targetCy],aim);
+        touch('pointermove',survivor,x+20);
+        close(p.targetCx,aim[0]+0.1);
+        touch('pointercancel',survivor,x+20);
+        assert.equal(p.update(1/60,0.5).active,false);
+        close(p.targetHeight,0.25);
+      }
+    }
+  } finally {
+    delete globalThis.window;
+  }
+});

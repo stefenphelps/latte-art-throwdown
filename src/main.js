@@ -122,7 +122,7 @@ const pitcher = new PitcherController(cupStage, physics, {
   onGyroError: (msg) => {
     preferMotion = false;
     if (phone && gyroModal.hidden) {
-      controlWhisper.textContent = msg + ' Drag to pour. Use the height slider for foam.';
+      controlWhisper.textContent = msg + ' Drag to pour. Spread two fingers to lower the tip.';
       return;
     }
     gyroModalMsg.textContent = msg;
@@ -242,7 +242,7 @@ function openLevel(level) {
   engine.shopColor = rgb(color);
   const enamel = {
     wawa:'#c92935', starbucks:'#00754a', tiger:'#fd661b', perc:'#ff99cc',
-    valor:'#3e59a1', buddy:'#919da9', foxtail:'#e8bb83', onyx:'#af8e38',
+    valor:'#3e59a1', buddy:'#919da9', retro:'#17495f', foxtail:'#e8bb83', onyx:'#af8e38',
   };
   engine.pitcherColor = rgb(enamel[theme] ?? '#000000');
   const mark = document.getElementById('previewLogo');
@@ -269,10 +269,8 @@ function openLevel(level) {
   document.getElementById('pourName').textContent = level.scored ? level.number+' · '+level.name : 'Free Pour';
   pitcher.cupAngle = pitcher.targetCupAngle = level.startAngle ?? 0;
   activeView = 'game';
-  if (level.scored) {
-    paint();
-    if (logo && !mark.complete) mark.addEventListener('load',paint,{once:true});
-  } else engine.setCounter(null);
+  paint();
+  if (logo && !mark.complete) mark.addEventListener('load',paint,{once:true});
   mapView.hidden = true;
   gameView.hidden = false;
   resetCup();
@@ -427,9 +425,9 @@ function syncControlUI() {
   if (pitcher.world) {
     controlWhisper.textContent = 'Move to aim · Lower to draw · Lift to cut · Tilt forward to pour';
   } else if (isGyro) {
-    controlWhisper.textContent = 'Drag to aim · Tilt forward to pour · Foam to draw · Lift to cut';
+    controlWhisper.textContent = 'Drag to aim · Tilt to pour · Spread to lower · Pinch to lift';
   } else if (phone) {
-    controlWhisper.textContent = 'Drag to pour · Lower the height for white foam';
+    controlWhisper.textContent = 'Drag to pour · Spread to lower · Pinch to lift';
   } else {
     controlWhisper.innerHTML =
       'Hold click to pour · <strong>S/↓</strong> low · <strong>W/↑</strong> high · <strong>A/D</strong> wiggle · <strong>Scroll / 1-3</strong> flow · <strong>Q/E</strong> spin';

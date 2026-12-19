@@ -980,15 +980,15 @@ input[type="range"]::-webkit-slider-thumb {
 .game-view[data-theme="gothic"] .ghost-btn:hover,
 .game-view[data-theme="gothic"] .ghost-btn.active { background:#563c56; }
 #levelPreview[data-theme="retro"] {
-  background:linear-gradient(#216a65 0 4px,#bf4b2a 4px 8px,#ee803d 8px 12px,#ffbf51 12px 16px,#fff5dc 16px);
+  background:linear-gradient(#17495f 0 4px,#892617 4px 8px,#d34f34 8px 12px,#db8716 12px 16px,#e7e4d1 16px);
   padding-top:27px;
 }
-.game-view[data-theme="retro"] .cafe-badge { padding-top:4px; background:#ffdf9b; }
+.game-view[data-theme="retro"] .cafe-badge { padding-top:4px; background:#e7e4d1; }
 #levelPreview[data-theme="retro"] #previewTitle,
-.game-view[data-theme="retro"] #cafeName { color:#a03924; font-style:italic; }
+.game-view[data-theme="retro"] #cafeName { color:#892617; font-style:italic; }
 .map-node[data-level-id="butterfly"] .shop-label { background:#201b25; color:#fff2d4; }
 .map-node[data-level-id="butterfly"] .rating span { color:#967f96; }
-.map-node[data-level-id="twins"] .shop-label { background:#ffe0a1; }
+.map-node[data-level-id="twins"] .shop-label { background:#e7e4d1; }
 
 #previewLogo { display:block; width:102px; margin:0 auto 6px; }
 #levelPreview[data-theme="perc"],.game-view[data-theme="perc"] .cafe-badge,

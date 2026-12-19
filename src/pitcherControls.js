@@ -6,7 +6,7 @@
 //   - A / D or ArrowLeft / ArrowRight -> horizontal left/right swing for crisp Rosetta wiggles
 //   - Scroll Wheel or 1 / 2 / 3 (plus Shift=heavy, C/Alt=fine trickle) -> pour flow rate / stream thickness
 //   - Drag mug ceramic rim/handle (or Q / E) -> rotate cup 360°
-// Phone: tilt for flow, drag to aim, select height independently.
+// Phone: tilt for flow, drag to aim, spread to lower, pinch to lift.
 import { WorldMotion } from './worldMotion.js';
 import { PhoneMotion } from './phoneMotion.js';
 
@@ -68,6 +68,8 @@ export class PitcherController {
     this._keysHeld = new Set();
     this._activePointerId = null;
 
+    this._touches = new Map();
+
     // Tilt controls
     this.gyroSupported = typeof window !== 'undefined' && 'DeviceOrientationEvent' in window;
     this.gyroActive = false;
@@ -89,18 +91,27 @@ export class PitcherController {
       if (e.target && e.target.closest && e.target.closest('button, label, input, #turnCup, #touchHeight, aside, .modal-card')) {
         return;
       }
-      if (this._activePointerId !== null && e.pointerType === 'touch') return;
       if (e.button === 2) {
         this._rightMouseDown = true;
         this._updateTargetHeight();
         return;
       }
       e.preventDefault();
-      this._activePointerId = e.pointerId;
       try {
         el.setPointerCapture(e.pointerId);
       } catch (_) {}
 
+      if (e.pointerType === 'touch') {
+        if (this._touches.size >= 2) return;
+        this._touches.set(e.pointerId, {x:e.clientX, y:e.clientY});
+        if (this._touches.size === 2) {
+          this._span = this._touchSpan();
+          const {width,height} = el.getBoundingClientRect();
+          this._heightTravel = Math.max(100, Math.min(width,height)*0.42);
+          return;
+        }
+      }
+      this._activePointerId = e.pointerId;
       if (this.mode === 'gyro') {
         this._pointerDown = true;
         const {width, height} = el.getBoundingClientRect();
@@ -128,6 +139,20 @@ export class PitcherController {
     });
 
     el.addEventListener('pointermove', (e) => {
+      if (e.pointerType === 'touch') {
+        const point = this._touches.get(e.pointerId);
+        if (!point) return;
+        point.x = e.clientX;
+        point.y = e.clientY;
+        if (this._touches.size === 2) {
+          // Freeze aim and rotation. Incremental travel lets the user
+          // reverse immediately after reaching either height limit.
+          const span = this._touchSpan();
+          this.setBaseHeight(this.baseHeightSetting + (this._span-span)/this._heightTravel);
+          this._span = span;
+          return;
+        }
+      }
       if (this._activePointerId !== null && this._activePointerId !== e.pointerId) return;
       if (e.target.closest?.('button, input, label, #turnCup, #touchHeight')) return;
       if (this._isRotatingCup) {
@@ -144,7 +169,7 @@ export class PitcherController {
         this.el.classList.toggle('rim-hover', raw.r > 0.98 && raw.r < 1.62);
       }
 
-      if (this.mode === 'pointer') {
+      if (this.mode === 'pointer' && !this._drag) {
         this._updatePointerCoords(e);
       } else if (this._drag) {
         const drag = this._drag;
@@ -159,6 +184,24 @@ export class PitcherController {
     });
 
     const endPointer = (e) => {
+      if (e.pointerType === 'touch') {
+        if (!this._touches.delete(e.pointerId)) return;
+        if (this._touches.size === 1) {
+          // Either finger may lift first. Resume from the surviving finger
+          // without snapping the target or the rim to its screen position.
+          const [id,point] = this._touches.entries().next().value;
+          this._activePointerId = id;
+          if (this._isRotatingCup) {
+            const raw = this._eventToRawCupCoords({clientX:point.x,clientY:point.y});
+            this._rotDragStartPointerAngle = Math.atan2(raw.cy,raw.cx);
+            this._rotDragStartCupAngle = this.targetCupAngle;
+          } else {
+            const {width,height} = el.getBoundingClientRect();
+            this._drag = {...point, scale:2 / Math.max(1,Math.min(width,height))};
+          }
+          return;
+        }
+      }
       if (e.button === 2) {
         this._rightMouseDown = false;
         this._updateTargetHeight();
@@ -253,6 +296,8 @@ export class PitcherController {
         clearTimeout(this._gyroTimeout);
         this.gyroActive = true;
         this.mode = 'gyro';
+        this._touches.clear();
+        this._drag = null;
         this._activePointerId = null;
         this._isRotatingCup = false;
         el.classList.remove('is-rotating');
@@ -262,6 +307,11 @@ export class PitcherController {
         this.onStateChange();
       }
     };
+  }
+
+  _touchSpan() {
+    const [a,b] = this._touches.values();
+    return Math.hypot(a.x-b.x,a.y-b.y);
   }
 
   _eventToRawCupCoords(e) {
@@ -382,6 +432,7 @@ export class PitcherController {
     this.mode = 'pointer';
     this._pointerDown = false;
     this._drag = null;
+    this._touches.clear();
     this._activePointerId = null;
     this.flow = 0;
     this.targetHeight = this.baseHeightSetting;
@@ -394,6 +445,7 @@ export class PitcherController {
     this._pointerDown = false;
     this.isPouring = false;
     this._drag = null;
+    this._touches.clear();
     this._activePointerId = null;
     this.targetCx = 0;
     this.targetCy = 0.04;

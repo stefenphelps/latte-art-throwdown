@@ -43,14 +43,15 @@ export const shops = [
   ['PERC Coffee','#221a5b','#ff99cc','PERC','perc'],
   ['Valor Coffee','#3e59a1','#d3e2f4','Valor','valor'],
   ['Buddy Brew Coffee','#25231e','#ded8cd','BUDDY BREW','buddy'],
-  ['Mountaineer Coffee','#c45131','#ffefc8','Mountaineer','retro'],
+  ['Mountaineer Coffee','#d34f34','#e7e4d1','Mountaineer','retro'],
   ['Foxtail Coffee Co.','#61402f','#e8bb83','FOXTAIL','foxtail'],
   ['Haggard Coffee Shop','#24202c','#44334c','HAGGARD','gothic'],
   ['Onyx Coffee Lab','#282628','#eee9df','ONYX','onyx'],
 ];
 
-// Bundled copies of the two roasters' official web marks for offline play.
+// Bundled copies of the roasters' official web marks for offline play.
 export function logoFor(theme) {
+  if (theme === 'retro') return new URL('./brands/mountaineer.svg',import.meta.url).href;
   return ['perc','valor','buddy','foxtail'].includes(theme) ? new URL('./brands/'+theme+'.png',import.meta.url).href : null;
 }
 
@@ -58,7 +59,7 @@ export function shop(i) {
   const [,accent,wall,sign,theme] = shops[i];
   const logo = logoFor(theme);
   const isPerc = theme === 'perc';
-  if (theme === 'retro') return mountaineer();
+  if (theme === 'retro') return mountaineer(logo);
   if (theme === 'gothic') return haggard();
   const roof = [
     '<path fill="#f29b49" d="M20 36H155V46H20Z"/><path fill="#945d45" d="M29 30V17H46V30M128 32V14H136V32"/>',
@@ -127,20 +128,21 @@ function haggard() {
   </svg>`;
 }
 
-function mountaineer() {
-  return `<svg aria-hidden="true" class="shop" viewBox="0 0 174 118" stroke="#43313a" stroke-width="3" stroke-linejoin="round">
+function mountaineer(logo) {
+  return `<svg aria-hidden="true" class="shop" viewBox="0 0 174 118" stroke="#20211f" stroke-width="3" stroke-linejoin="round">
     <ellipse fill="#79533344" stroke="none" cx="88" cy="106" rx="85" ry="10"/>
-    <rect x="16" y="40" width="142" height="64" fill="#ffefc8" rx="9"/>
-    <circle fill="#ffc456" cx="87" cy="35" r="32"/>
-    <path fill="#ed7940" stroke="none" d="M57 30H117V40H57Z"/>
-    <path fill="#287877" d="M29 44L65 15L84 34L104 10L143 44Z"/>
-    <path fill="#feeac4" stroke="none" d="M49 30L65 18L76 30L65 26L61 30L58 26ZM90 30L104 13L124 31L107 24L102 30L99 25Z"/>
-    <g stroke="none"><path fill="#fdb34b" d="M18 67H156V76H18Z"/><path fill="#ed723a" d="M18 76H156V84H18Z"/><path fill="#ad4636" d="M18 84H156V92H18Z"/></g>
-    <rect x="6" y="39" width="162" height="25" rx="12" fill="#c45131"/>
-    <text x="87" y="57" text-anchor="middle" fill="#fff0bf" stroke="none" font-family="Georgia,serif" font-style="italic" font-weight="900" font-size="20">Mountaineer</text>
-    <path fill="#246761" d="M29 72H60V93H29ZM114 72H145V93H114ZM74 104V76Q87 62 100 76V104Z"/>
-    <path stroke="#97d7c3" d="M36 87L46 77M45 87L55 77M121 87L131 77M130 87L140 77"/>
-    <path fill="#f4b955" d="M67 103H107V108H67Z"/>
-    <circle cx="92" cy="90" r="2" stroke="none" fill="#ffcf7c"/>
+    <rect x="16" y="40" width="142" height="64" fill="#e7e4d1" rx="9"/>
+    <rect x="13" y="40" width="148" height="13" rx="4" fill="#17495f"/>
+    <g stroke="none">
+      <path fill="#892617" d="M17 53H157V61H17Z"/>
+      <path fill="#d34f34" d="M17 61H157V69H17Z"/>
+      <path fill="#db8716" d="M17 69H157V77H17Z"/>
+    </g>
+    <rect x="30" y="2" width="114" height="66" rx="14" fill="#e7e4d1"/>
+    <image href="${logo}" x="34" y="5" width="106" height="60"/>
+    <path fill="#2d698a" d="M29 72H60V93H29ZM114 72H145V93H114ZM74 104V76Q87 62 100 76V104Z"/>
+    <path stroke="#7dacdc" d="M36 87L46 77M45 87L55 77M121 87L131 77M130 87L140 77"/>
+    <path fill="#db8716" d="M67 103H107V108H67Z"/>
+    <circle cx="92" cy="90" r="2" stroke="none" fill="#ffb400"/>
   </svg>`;
 }

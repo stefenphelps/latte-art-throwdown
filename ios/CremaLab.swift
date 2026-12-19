@@ -37,7 +37,7 @@ struct Game: UIViewRepresentable {
 // Serve the shared ES modules from the signed application bundle.
 final class GameFiles: NSObject, WKURLSchemeHandler {
     func webView(_ webView: WKWebView, start task: WKURLSchemeTask) {
-        let types = ["html":"text/html", "css":"text/css", "js":"text/javascript", "png":"image/png"]
+        let types = ["html":"text/html", "css":"text/css", "js":"text/javascript", "png":"image/png", "svg":"image/svg+xml"]
         guard let url = task.request.url, url.host == "game",
               let type = types[url.pathExtension],
               let root = Bundle.main.resourceURL,
