@@ -8,7 +8,7 @@
 
 import { DISPLAY_FRAG } from './displayShader.js';
 import * as simulationShaders from './simulationShaders.js';
-import { MUG_LAYOUT } from './physicsConfig.js';
+import { heightNormToInches, MUG_LAYOUT } from './physicsConfig.js';
 import { CAM_BASIS, CUP_3D, getCupTiltState, getPitcher3DState, updateTipCamera, updateCameraFromPhysics } from './cup3d.js';
 
 const FULLSCREEN_VERT = `#version 300 es
@@ -121,9 +121,10 @@ export class MilkFluidEngine {
     this.shopColor = [0.14,0.43,0.39];
     this.pitcherColor = [0,0,0];
     this.simRes = 256;
-    // Ultra-crisp 1024x1024 microfoam grid on desktop so packed 12-leaf rosettas & butterfly antennae stay razor sharp!
-    const isDesktop = typeof window !== 'undefined' && Math.min(window.innerWidth, window.innerHeight) >= 540;
-    this.dyeRes = isDesktop ? 1024 : 512;
+    // Keep the simulation grid independent of adaptive display resolution.
+    const compact = Math.min(window.innerWidth, window.innerHeight) < 540 ||
+      (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches);
+    this.dyeRes = compact ? 512 : 1024;
     this.time = 0;
 
     const gl = canvas.getContext('webgl2', {
@@ -156,7 +157,7 @@ export class MilkFluidEngine {
 
     this._initQuad();
     this._initPrograms();
-    this._initBuffers();
+    this._initBuffers(!!extFloat);
     this.reset();
   }
 
@@ -185,25 +186,27 @@ export class MilkFluidEngine {
     }
   }
 
-  _initBuffers() {
+  _initBuffers(narrowTargets) {
     const gl = this.gl;
     const sim = this.simRes;
     const dye = this.dyeRes;
 
-    // RGBA16F is universally supported & linearly filterable in WebGL2
+    // Pressure, curl and divergence only use red. Avoid storing four
+    // channels on every pressure iteration. Keep the RGBA fallback on
+    // implementations offering only EXT_color_buffer_half_float.
     const fmt = gl.RGBA16F;
     const baseFmt = gl.RGBA;
     const type = gl.HALF_FLOAT;
-
-    this.velocity = createDoubleFBO(gl, sim, sim, fmt, baseFmt, type, gl.LINEAR);
-    this.pressure = createDoubleFBO(gl, sim, sim, fmt, baseFmt, type, gl.NEAREST);
-    this.divergence = createFBO(gl, sim, sim, fmt, baseFmt, type, gl.NEAREST);
-    this.surface = createFBO(gl, sim, sim, fmt, baseFmt, type, gl.LINEAR);
-    this.curl = createFBO(gl, sim, sim, fmt, baseFmt, type, gl.NEAREST);
+    const scalar = narrowTargets ? [gl.R16F, gl.RED] : [fmt, baseFmt];
+    const vector = narrowTargets ? [gl.RG16F, gl.RG] : [fmt, baseFmt];
+    this.velocity = createDoubleFBO(gl, sim, sim, ...vector, type, gl.LINEAR);
+    this.pressure = createDoubleFBO(gl, sim, sim, ...scalar, type, gl.NEAREST);
+    this.divergence = createFBO(gl, sim, sim, ...scalar, type, gl.NEAREST);
+    this.surface = createFBO(gl, sim, sim, ...vector, type, gl.LINEAR);
+    this.curl = createFBO(gl, sim, sim, ...scalar, type, gl.NEAREST);
 
     this.dye = createDoubleFBO(gl, dye, dye, fmt, baseFmt, type, gl.LINEAR);
-    this.dyeTemp1 = createFBO(gl, dye, dye, fmt, baseFmt, type, gl.LINEAR);
-    this.dyeTemp2 = createFBO(gl, dye, dye, fmt, baseFmt, type, gl.LINEAR);
+    this.dyeForward = createFBO(gl, dye, dye, fmt, baseFmt, type, gl.LINEAR);
 
     this.readbackFbo = createFBO(gl, 128, 128, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
   }
@@ -231,6 +234,8 @@ export class MilkFluidEngine {
   reset(seed = Math.random() * 50.0) {
     const gl = this.gl;
     this.swing = 0;
+    this.settleRemaining = 0;
+    this.pendingStep = null;
     // Clear velocity & pressure
     const clearFbo = (fbo) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, fbo.fbo);
@@ -261,27 +266,18 @@ export class MilkFluidEngine {
     return [0.5 + cx * r, 0.5 - cy * r];
   }
 
-  /**
-   * Compute float factor [0..1] from spout height [0..1] (0=0.5" close, 1=6.0" high).
-   * Real-life rule: you have to get within ~2 inches before microfoam stays above the coffee!
-   * Automatic cup tilt brings the near surface slightly closer early in the pour.
-   */
-  computeFloatFactor(height, flowRate, fillLevel) {
-    const cutoff = this.physics.floatHeightCutoff; // ~0.29 norm ≈ 2.1 inches
-    // Tight realistic transition around the ~2 inch mark (~1.4" full float -> ~2.7" full dive)
-    const lowEdge = Math.max(0.05, cutoff - 0.11);
-    const highEdge = Math.min(0.95, cutoff + 0.11);
-    const t = Math.max(0, Math.min(1, (height - lowEdge) / Math.max(highEdge - lowEdge, 0.01)));
-    const smooth = t * t * (3 - 2 * t);
-    const flowBoost = 0.80 + 0.20 * Math.min(1, flowRate * 1.3);
-    return Math.max(0, Math.min(1, (1 - smooth) * flowBoost));
+  // A slow thread sinks sooner than a broad sheet. Smoothly fade
+  // deposition as the stream gains speed on its way down to the cup.
+  computeFloatFactor(height, flowRate) {
+    const flow = Math.min(1, flowRate / 0.78);
+    const cutoff = this.physics.floatHeightCutoff * (0.78 + 0.22 * flow);
+    const t = Math.max(0, Math.min(1, (height / cutoff - 0.5)));
+    return (1 - t*t*(3 - 2*t)) * (0.8 + 0.2 * flow);
   }
 
   addedFill(dt, pour) {
-    if (!pour.active) return 0;
-    const float = this.computeFloatFactor(pour.height, pour.flow, pour.fillLevel);
-    const area = 0.16 + 0.84 * Math.pow(pour.flow, 1.75);
-    return pour.flow * this.physics.fillSpeed * (0.55 + 0.45 * float) * area * dt;
+    // Lifting the pitcher changes where milk mixes, not the dose.
+    return pour.active ? volumeRate(pour.flow) * this.physics.fillSpeed * dt : 0;
   }
 
   /**
@@ -300,13 +296,35 @@ export class MilkFluidEngine {
   step(dt, pour) {
     const clampedDt = Math.min(dt, 1 / 24);
     this.time += clampedDt;
+    // Allow residual currents to dissipate between strokes. Fresh espresso
+    // and a settled cup need no more pressure or dye passes until a pour.
+    if (pour.active) this.settleRemaining = 2.25;
+    else if (this.settleRemaining <= 0) return;
+    else this.settleRemaining -= clampedDt;
 
+    // At 90–120 Hz, pair short samples so pressure and diffusion aren't
+    // applied twice as often to slow strokes. Keep the entire travel path
+    // and never combine a flowing sample with a stopped one.
+    const pending = this.pendingStep;
+    this.pendingStep = null;
+    if (pending && pending.pour.active === pour.active && clampedDt < 0.013) {
+      const duration = pending.dt + clampedDt;
+      const flow = (pending.pour.flow * pending.dt + pour.flow * clampedDt) / duration;
+      this._advance(duration, {...pour, flow, prevCx:pending.pour.prevCx, prevCy:pending.pour.prevCy});
+      return;
+    }
+    if (pending) this._advance(pending.dt, pending.pour);
+    if (clampedDt < 0.013) this.pendingStep = {dt:clampedDt, pour};
+    else this._advance(clampedDt, pour);
+  }
+
+  _advance(duration, pour) {
     // Adaptive 1..4 substeps when pouring & moving quickly so tight Rosetta wiggles & fast curves stay silky
     const moveDist = pour.active
       ? Math.hypot(pour.cx - pour.prevCx, pour.cy - pour.prevCy)
       : 0;
     const substeps = pour.active ? Math.min(4, Math.max(1, Math.ceil(moveDist / 0.015))) : 1;
-    const subDt = clampedDt / substeps;
+    const subDt = duration / substeps;
 
     for (let s = 0; s < substeps; s++) {
       const frac = (s + 1) / substeps;
@@ -324,7 +342,7 @@ export class MilkFluidEngine {
 
     const isPouring = pour.active && pour.flow > 0.02;
     const floatFactor = isPouring
-      ? this.computeFloatFactor(pour.height, pour.flow, pour.fillLevel)
+      ? this.computeFloatFactor(pour.height, pour.flow)
       : 0;
     const diveFactor = 1.0 - floatFactor;
     const headU = pour.headingX;
@@ -332,7 +350,8 @@ export class MilkFluidEngine {
     const moveU = pour.vx * cupR;
     const moveV = -pour.vy * cupR;
     const moveSpeed = Math.hypot(moveU, moveV);
-    const forwardPush = Math.max(0, moveU * headU + moveV * headV);
+    const axialSpeed = moveU * headU + moveV * headV;
+    const forwardPush = Math.max(0, axialSpeed);
     const lateralSpeed = Math.abs(moveU * -headV + moveV * headU);
     // Holding STILL = 0 (100% centered symmetric Dot & Heart circle!).
     // Pushing forward (Tulip stacks) OR wiggling side-to-side (Rosetta / Swan / Butterfly wings) = 1:
@@ -367,7 +386,7 @@ export class MilkFluidEngine {
 
       // High cuts scale gently with flow (heavy = dramatic deep Heart cleft; trickle = delicate Swan beak flick!)
       const flowCutScale = 0.74 + 0.32 * pour.flow;
-      const cutVsWiggleScale = 0.32 * floatFactor * (1 - sheet) + 0.54 * flowCutScale * diveFactor;
+      const cutVsWiggleScale = 0.32 * floatFactor * (1 - sheet) + 0.39 * flowCutScale * diveFactor;
       const targetVelU = moveU * phy.pullDrag * cutVsWiggleScale;
       const targetVelV = moveV * phy.pullDrag * cutVsWiggleScale;
       const moveEngage = Math.min(1.0, moveSpeed * 5.8);
@@ -452,9 +471,9 @@ export class MilkFluidEngine {
         simV + headV * bloomOffset + moveDirV * cutLeadOffset
       );
 
-      // LOW POUR (< 2"): Non-linear volumetric bloom (∝ flow^1.75 * lateStiffness)!
+      // Low pour: Non-linear volumetric bloom (∝ flow^1.75 * lateStiffness)!
       // When rapidly wiggling sideways (Rosetta), slightly moderate radial expansion so ribs stay crisp & veined!
-      // HIGH POUR (> 2.5"): Strong wide stationary hydrodynamic sink (-sink) visibly shrinks white blobs;
+      // High pour: Strong wide stationary hydrodynamic sink (-sink) visibly shrinks white blobs;
       // on fast cuts, balanced leading sink cancels 2D bow-wave widening without pinching the tip into a string!
       let expandAmp = 0.0;
       let expandSigma = phy.pourRadius * 1.4;
@@ -485,13 +504,19 @@ export class MilkFluidEngine {
     {
       const pPress = this.progs.pressure;
       gl.useProgram(pPress.program);
-      gl.uniform1i(pPress.uniforms.uDivergence, this.divergence.attach(1));
+      gl.uniform1i(pPress.uniforms.uDivergence, this.divergence.attach(2));
       gl.uniform2f(pPress.uniforms.uTexelSize, this.velocity.texelSizeX, this.velocity.texelSizeY);
       gl.uniform1f(pPress.uniforms.uCupRadius, cupR);
-      const iterations = 32;
-      for (let i = 0; i < iterations; i++) {
-        gl.uniform1i(pPress.uniforms.uPressure, this.pressure.read.attach(0));
-        this._blit(this.pressure.write);
+      // Every pass uses the same viewport and geometry. Bind each
+      // pressure texture once and alternate the input unit and output.
+      this.pressure.read.attach(0);
+      this.pressure.write.attach(1);
+      gl.viewport(0, 0, this.simRes, this.simRes);
+      gl.bindVertexArray(this.vao);
+      for (let i = 0; i < 32; i++) {
+        gl.uniform1i(pPress.uniforms.uPressure, i % 2);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, this.pressure.write.fbo);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
         this.pressure.swap();
       }
     }
@@ -524,12 +549,16 @@ export class MilkFluidEngine {
     }
 
     const push = Math.min(1, forwardPush * 10) * (1 - sheet) * floatFactor;
-    const offset = phy.pourRadius * (1.55 * sheet + 2.1 * push);
+    const offset = phy.pourRadius * (1.45 * sheet + 2.1 * push);
     const sourceU = simU - headU * offset;
     const sourceV = simV - headV * offset;
     const core = phy.pourRadius * 1.12;
-    const flux = (sheet * 0.0208 + push * 0.008) * flowPush * floatFactor * phy.expansionPush * lateExpandScale;
-    const curl = sheet * Math.min(1, Math.max(0, (pour.flow - 0.68) / 0.11));
+    // A retreating spout feeds a longer ribbon. Less of the incoming
+    // milk drives the existing surface forward than during a fixed wiggle.
+    const retreat = Math.min(1, Math.max(0, -axialSpeed * 6)) * sheet;
+    const surfaceFlow = sheet * 0.022 * (1 - 0.33 * retreat) + push * 0.008;
+    const flux = surfaceFlow * flowPush * floatFactor * phy.expansionPush * lateExpandScale;
+    const curl = sheet * Math.min(1, Math.max(0, (pour.flow - 0.61) / 0.18));
     let transport = this.velocity.read;
     if (isPouring && sheet + push > 0.001) {
       const p = this.progs.surface;
@@ -557,20 +586,14 @@ export class MilkFluidEngine {
       // Forward step: phiHat = advect(phiN, +dt)
       gl.uniform1i(pAdv.uniforms.uSource, this.dye.read.attach(1));
       gl.uniform1f(pAdv.uniforms.uDt, dt);
-      this._blit(this.dyeTemp1);
+      this._blit(this.dyeForward);
 
-      // Backward step: phiHat2 = advect(phiHat, -dt)
-      gl.uniform1i(pAdv.uniforms.uSource, this.dyeTemp1.attach(1));
-      gl.uniform1f(pAdv.uniforms.uDt, -dt);
-      this._blit(this.dyeTemp2);
-
-      // Flux-limited error correction
+      // Backtrace the forward field directly in the correction pass.
       const pMac = this.progs.maccormack;
       gl.useProgram(pMac.program);
       gl.uniform1i(pMac.uniforms.uVelocity, transport.attach(0));
       gl.uniform1i(pMac.uniforms.uPhiN, this.dye.read.attach(1));
-      gl.uniform1i(pMac.uniforms.uPhiHat, this.dyeTemp1.attach(2));
-      gl.uniform1i(pMac.uniforms.uPhiHat2, this.dyeTemp2.attach(3));
+      gl.uniform1i(pMac.uniforms.uPhiHat, this.dyeForward.attach(2));
       gl.uniform2f(pMac.uniforms.uDyeTexelSize, this.dye.texelSizeX, this.dye.texelSizeY);
       gl.uniform1f(pMac.uniforms.uDt, dt);
       gl.uniform1f(pMac.uniforms.uCupRadius, cupR);
@@ -595,12 +618,12 @@ export class MilkFluidEngine {
       // - Rapid lateral Rosetta wiggle = crisp thin ~0.012 UV ribs leaving clean golden crema veins between leaves!
       // Lateral stretching thins the ribbon most where the returning flow
       // is strongest. Preserve a wider trace for low-flow drawing strokes.
-      const stretch = 0.02 * sheet + 0.22 * curl * curl;
+      const stretch = 0.02 * sheet + 0.075 * curl * curl;
       const trickle = 0.65 * Math.max(0, 1 - pour.flow / 0.55);
       const flowR = (0.38 + 0.50 * Math.pow(pour.flow, 0.76)) * (1 - stretch + trickle);
       const speedThin = 1.0 / Math.sqrt(1.0 + moveSpeed * 1.95);
-      const foamRadius =
-        phy.pourRadius * flowR * (0.76 + 0.24 * floatFactor) * (1.0 - 0.40 * floatFactor * (1.0 - speedThin));
+      const thinning = (0.40 - 0.25 * retreat) * floatFactor * (1 - speedThin);
+      const foamRadius = phy.pourRadius * flowR * (0.76 + 0.24 * floatFactor) * (1 - thinning);
       gl.uniform1f(pDye.uniforms.uRadius, foamRadius);
       gl.uniform1f(pDye.uniforms.uFloatFactor, floatFactor);
       // Opaque microfoam on contact for low pours (scaled cleanly so crisp edges stay sharp without bloating);
@@ -608,6 +631,7 @@ export class MilkFluidEngine {
       const contact = Math.min(1, pour.flow / 0.25);
       const deposition = contact * (1.45 + 3.5 * Math.min(1,moveSpeed*3) + 4 * sheet);
       const depositFlow = pour.flow * 1.35 * diveFactor + deposition * floatFactor;
+      gl.uniform1f(pDye.uniforms.uVolume, this.addedFill(dt, pour));
       gl.uniform1f(pDye.uniforms.uFlowAmount, depositFlow * dt * 2.65);
       gl.uniform1f(pDye.uniforms.uFoamRichness, phy.foamRichness);
       gl.uniform1f(pDye.uniforms.uFillLevel, pour.fillLevel);
@@ -632,7 +656,10 @@ export class MilkFluidEngine {
       } else {
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
       }
-      gl.generateMipmap(gl.TEXTURE_2D);
+      // Only the counter uses implicit mip selection. The wall, landscape
+      // and label use explicit level-zero samples in the ray marcher.
+      if (layer === 'table') gl.generateMipmap(gl.TEXTURE_2D);
+      else gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
     }
     gl.activeTexture(gl.TEXTURE0);
   }
@@ -679,6 +706,7 @@ export class MilkFluidEngine {
     gl.uniform1f(p.uniforms.uPitcherTilt, p3d.pitcherTiltRad);
     gl.uniform1f(p.uniforms.uPitcherMilkZ, p3d.pitcherMilkZ);
     gl.uniform1f(p.uniforms.uStreamWidth, streamWidth(pour));
+    gl.uniform1f(p.uniforms.uStreamTaper, streamTaper(pour));
     gl.uniform1f(p.uniforms.uPourFlow, pour.active ? pour.flow : 0.0);
     gl.uniform1f(p.uniforms.uPourHeight, pour.height ?? 0.1);
     gl.uniform1f(p.uniforms.uTime, this.time);
@@ -717,10 +745,22 @@ export class MilkFluidEngine {
 }
 
 
-// A meniscus forms at the spout before the full stream develops. Only the
-// visible strand ramps up here. The solver already integrates actual flow.
+function volumeRate(flow) {
+  return flow * (0.16 + 0.84 * Math.pow(flow, 1.75));
+}
+
+// Estimated lip velocity in m/s. Gravity accelerates the falling jet.
+// With volume flux conserved, radius scales as the inverse square root
+// of speed. Compute once per frame instead of inside the ray marcher.
+export function streamTaper({flow, height = 0.1}) {
+  const exitSpeed = 0.28 + 0.52 * flow;
+  const fall = heightNormToInches(height) * 0.0254;
+  const impactSpeed = Math.sqrt(exitSpeed ** 2 + 2 * 9.81 * fall);
+  return Math.sqrt(exitSpeed / impactSpeed);
+}
+
 export function streamWidth({flow, streamAge = 1}) {
   const t = Math.min(1, streamAge / 0.24);
   const startup = 0.14 + 0.86 * t*t*(3-2*t);
-  return startup * Math.sqrt(flow * (0.16 + 0.84 * Math.pow(flow, 1.75)));
+  return startup * Math.sqrt(volumeRate(flow));
 }

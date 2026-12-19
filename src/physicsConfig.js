@@ -9,7 +9,7 @@ export const MUG_LAYOUT = {
   // Simulation texture UV radius for the liquid circle
   simCupRadius: 0.47,
   // Physical pitcher height range (in inches above coffee surface)
-  minHeightInches: 0.5,
+  minHeightInches: 0.1,
   maxHeightInches: 6.0,
   // Max automatic barista cup tilt at initial espresso shot (levels to 0° as cup fills!)
   maxCupTiltDeg: 36,
@@ -55,10 +55,9 @@ export const DEFAULT_PHYSICS = {
   pourRadius: 0.036,        // Crisp stream footprint in sim UV space
 
   // Height / Buoyancy
-  // 0.29 norm ≈ 2.1 inches above coffee surface: must get within ~2 inches for foam to float!
-  floatHeightCutoff: 0.29,  // Height below which milk floats as crisp white microfoam (~2.1")
+  floatHeightCutoff: 0.15,  // Half float at about 2.5 cm for a full stream.
   foamRichness: 0.96,       // Density/opacity rate of white microfoam deposition
-  fillSpeed: 0.185,         // Cup fill rate per second at 100% heavy low flow (scales by stream area!)
+  fillSpeed: 0.135,         // Fraction of a cup per second at maximum flow, at any height.
 
   // Live 3D Camera Angle (over-the-left-shoulder barista view: bottom pitcher never blocks the coffee!)
   camElevationDeg: 48,      // 18° low side-angle .. 76° overhead
@@ -85,7 +84,7 @@ export const PHYSICS_PRESETS = {
       streamMomentum: 0.42,
       pullDrag: 1.85,
       pourRadius: 0.028,
-      floatHeightCutoff: 0.24,
+      floatHeightCutoff: 0.12,
       foamRichness: 0.88,
     },
   },
@@ -100,7 +99,7 @@ export const PHYSICS_PRESETS = {
       streamMomentum: 0.22,
       pullDrag: 1.25,
       pourRadius: 0.042,
-      floatHeightCutoff: 0.38,
+      floatHeightCutoff: 0.20,
       foamRichness: 1.0,
     },
   },
@@ -112,7 +111,7 @@ export const PHYSICS_PRESETS = {
       damping: 2.5,
       expansionPush: 1.0,
       fillSpeed: 0.085,
-      floatHeightCutoff: 0.34,
+      floatHeightCutoff: 0.24,
     },
   },
 };
@@ -211,10 +210,10 @@ export const PHYSICS_SLIDERS = [
   {
     key: 'floatHeightCutoff',
     label: 'Foam Float Cutoff',
-    min: 0.14,
+    min: 0.08,
     max: 0.55,
     step: 0.01,
-    desc: 'Spout height below this (~2 in default) floats white foam; higher dives under crema.',
+    desc: 'Lower the tip to about 1 cm for white foam. Lift to mix below the crema.',
   },
   {
     key: 'fillSpeed',

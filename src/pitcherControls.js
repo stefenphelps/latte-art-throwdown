@@ -47,7 +47,7 @@ export class PitcherController {
     this.isPouring = false;
     this.flow = 0;
     this.desktopFlowSetting = 0.78; // Sweet-spot barista flow (forgiving & realistic)
-    this.height = 0.80;             // 0 = 0.5" (close float), 1 = 6.0" (high dive/cut)
+    this.height = 0.80;             // 0 = 0.1" (close float), 1 = 6.0" (high dive/cut)
     this.targetHeight = 0.80;
     this.baseHeightSetting = 0.80;
     this._currentFill = 0.36;

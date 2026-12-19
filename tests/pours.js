@@ -20,6 +20,12 @@ const original = options.has('original');
 const dt = 1 / fps;
 let fill, direction, down = false;
 
+// Optional frame-by-frame readbacks for comparison with overhead pours.
+// Keep GPU readback out of normal gameplay and performance measurements.
+const trace = options.has('trace') ? new Map() : null;
+let framesForLevel;
+if (trace) window.pourTrace = trace;
+
 function stroke(seconds, flow, path, height = 0.06) {
   controller.setBaseHeight(height);
   controller.setDesktopFlow(flow);
@@ -37,6 +43,12 @@ function stroke(seconds, flow, path, height = 0.06) {
     const p = controller.update(dt, fill);
     fill += engine.addedFill(dt, p);
     engine.step(dt,p);
+    if (framesForLevel) {
+      const {data} = engine.sampleSurface();
+      const foam = new Uint8Array(data.length / 4);
+      for (let j=0;j<foam.length;j++) foam[j] = data[4*j];
+      framesForLevel.push({foam, x:p.cx, y:p.cy, flow:p.flow, height:p.height, fill});
+    }
   }
 }
 const hold = (x,y) => () => [x,y];
@@ -54,6 +66,27 @@ function phase(label) {
   item.append(canvas,document.createElement('br'),label);
   phases.append(item);
 }
+// Additional gestures estimated from overhead footage. Keep the regular
+// campaign replays fixed so changing these inputs cannot hide a regression.
+const overhead = {
+  rosetta() {
+    stroke(1.58,0.79,t=>[0.15*Math.sin(t*10*Math.PI),-0.075]);
+    stroke(1.55,0.74,t=>[(0.235-0.12*t)*Math.sin(t*10*Math.PI),-0.075-0.655*t]);
+    stroke(0.59,0.76,hold(0,-0.73));
+    cut(-0.80);
+  },
+  swan() {
+    stroke(0.20,0,hold(0,-0.155));
+    stroke(1.16,0.79,t=>[0.14*Math.sin(t*8*Math.PI),-0.155]);
+    stroke(0.54,0.61,t=>[0,-0.155-0.04*t]);
+    stroke(1.24,0.72,t=>[-0.04*t+(0.195-0.08*t)*Math.sin(t*9*Math.PI),-0.195-0.595*t]);
+    stroke(0.55,0.49,t=>[0.07+0.10*t,-0.79+1.0*t],0.26);
+    stroke(1.14,0.44,t=>[0.17+0.23*t+0.04*Math.sin(t*2*Math.PI),0.21-0.90*t-0.13*Math.sin(t**4*Math.PI)]);
+    stroke(0.38,0.61,hold(0.4,-0.69));
+    stroke(0.21,0.41,t=>[0.4+t*0.105,-0.69+t*0.16],0.55);
+  },
+};
+
 const paths = {
   dot() { stroke(1.45,0.78,hold(0,0)); },
   heart() { stroke(1.75,0.82,hold(0,0)); cut(-0.75); },
@@ -203,8 +236,21 @@ for (const level of CAMPAIGN_LEVELS) {
   stroke(2.4,0.91,hold(0,0),0.85);
   stroke(0.2,0,hold(0,0));
   const replay = original && controls[level.id] ? controls[level.id] : paths[level.id];
-  replay();
+  if (trace && ['rosetta','swan'].includes(level.id)) {
+    framesForLevel = [];
+    trace.set(level.id,framesForLevel);
+  }
+  if (options.has('overhead') && overhead[level.id]) overhead[level.id]();
+  else replay();
   stroke(0.24,0,hold(direction*controller.targetCx,direction*controller.targetCy),controller.targetHeight);
+  if (framesForLevel) {
+    const download = document.createElement('a');
+    download.download = level.id + '.raw';
+    download.href = URL.createObjectURL(new Blob(framesForLevel.map(frame => frame.foam)));
+    download.textContent = 'Download ' + level.id + ' trace';
+    phases.append(download, document.createElement('br'));
+  }
+  framesForLevel = null;
   const snapshot = engine.sampleSurface();
   const score = scoreLatteArt(snapshot,level,fill);
   const figure = document.createElement('figure');

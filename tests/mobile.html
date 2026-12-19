@@ -1,5 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Simulated phone input</title>
 <style>body{margin:0}iframe{border:0;vertical-align:top}output{white-space:pre}</style>
 <iframe width="390" height="740"></iframe>
@@ -9,7 +10,8 @@ const frame = document.querySelector('iframe');
 const output = document.querySelector('output');
 const win = frame.contentWindow;
 // Run the real entry point with controlled sensor availability, even on desktop.
-const mode = new URLSearchParams(location.search).get('permission') === 'denied' ? 'denied' : 'granted';
+const options = new URLSearchParams(location.search);
+const mode = options.get('permission') === 'denied' ? 'denied' : 'granted';
 const html = await (await fetch('../')).text();
 const loaded = new Promise(resolve => frame.onload = resolve);
 frame.srcdoc = html.replace('<head>', `<head><base href="../"><script>
@@ -28,6 +30,47 @@ const orient = (beta, gamma = 0, alpha = 0) => {
 win.document.getElementById('btnFreePour').click();
 await wait(100);
 orient(52);
+// Measure animation callbacks on the device running this page. Keep the
+// real room, controls, fluid solver and renderer active throughout.
+async function profile() {
+  if (lab.getState().mode !== 'gyro') throw new Error('Tilt mode required');
+  const stage = win.document.getElementById('cupStage');
+  const canvas = win.document.getElementById('fluidCanvas');
+  const touch = (type,x) => stage.dispatchEvent(new win.PointerEvent(type,{
+    pointerType:'touch', pointerId:3, button:0, clientX:x, clientY:360
+  }));
+  const results = [];
+  async function sample(label, active) {
+    const times = [];
+    const start = await new Promise(resolve => win.requestAnimationFrame(resolve));
+    let last = start;
+    while (last-start < 2000) {
+      const now = await new Promise(resolve => win.requestAnimationFrame(resolve));
+      if (active) touch('pointermove',180+27*Math.sin((now-start)*0.019));
+      times.push(now-last);
+      last = now;
+    }
+    times.sort((a,b) => a-b);
+    const fps = times.length * 1000/(last-start);
+    const p95 = times[Math.ceil(times.length*0.95)-1];
+    results.push(label+' '+canvas.width+'×'+canvas.height+' · '+fps.toFixed(1)+' fps · p95 '+p95.toFixed(1)+' ms');
+  }
+  lab.setHeight(0.06);
+  await wait(800);
+  await sample('Idle',false);
+  touch('pointerdown',180);
+  orient(28);
+  try {
+    await sample('Tip',true);
+    win.document.getElementById('btnCamera').click();
+    await sample('Barista',true);
+  } finally {
+    touch('pointerup',180);
+    orient(52);
+  }
+  output.value = results.join('\n');
+}
+
 function drag(dx,dy) {
   const stage = win.document.getElementById('cupStage');
   for (const [type,x,y] of [['pointerdown',200,300],['pointermove',200+dx,300+dy],['pointerup',200+dx,300+dy]]) {
@@ -35,7 +78,11 @@ function drag(dx,dy) {
   }
 }
 await wait(300);
-output.value = JSON.stringify(lab.getState(),null,2);
+if (options.has('profile')) {
+  await profile();
+} else {
+  output.value = JSON.stringify(lab.getState(),null,2);
+}
 for (const [label, action] of Object.entries({
   'Forward': () => drag(0,-60),
   'Back': () => drag(0,60),

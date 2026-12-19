@@ -11,6 +11,7 @@ import {
 } from './physicsConfig.js';
 import { createCameraControls, currentPreset } from './cameraControls.js';
 import { cupScreenToViewportNorm, updateCameraFromPhysics } from './cup3d.js';
+import { MobileRenderScale } from './renderScale.js';
 import { MilkFluidEngine } from './fluidEngine.js';
 import { PitcherController } from './pitcherControls.js';
 import { OverlayRenderer } from './overlayRenderer.js';
@@ -103,6 +104,7 @@ try {
 
 const phone = navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
 const ar = window.webkit?.messageHandlers?.worldTracking;
+const mobileScale = phone || ar ? new MobileRenderScale() : null;
 const trackingInfo = document.getElementById('trackingInfo');
 const trackingHint = document.getElementById('trackingHint');
 const centerWorld = document.getElementById('centerWorld');
@@ -137,7 +139,8 @@ function resizeCanvases() {
   const rect = cupStage.getBoundingClientRect();
   if (rect.width < 10 || rect.height < 10) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  engine.resize(Math.round(rect.width * dpr), Math.round(rect.height * dpr));
+  const scale = mobileScale?.ratio(rect.width, rect.height, dpr) ?? dpr;
+  engine.resize(Math.round(rect.width * scale), Math.round(rect.height * scale));
   overlay.resize(rect.width, rect.height, dpr);
 }
 
@@ -690,7 +693,8 @@ window.addEventListener('keydown', (e) => {
 
 // ==================== MAIN LOOP ====================
 function frame(now) {
-  const dt = Math.max(0, Math.min((now - lastFrameTime) / 1000, 1 / 24));
+  const frameMs = now - lastFrameTime;
+  const dt = Math.max(0, Math.min(frameMs / 1000, 1 / 24));
   lastFrameTime = now;
 
   if (activeView === 'game') {
@@ -700,6 +704,7 @@ function frame(now) {
       requestAnimationFrame(frame);
       return;
     }
+    if (mobileScale?.sample(frameMs)) resizeCanvases();
     camera.advanceIntro(now);
     const pour = pitcher.update(dt, fillLevel);
     pourSound(pour.active && !document.hidden && scoreModal.hidden ? pour.flow : 0,pour.height);
@@ -722,11 +727,9 @@ function frame(now) {
       }
     }
 
-    const floatFactor = engine.computeFloatFactor(pour.height, pour.flow, fillLevel);
+    const floatFactor = engine.computeFloatFactor(pour.height, pour.flow);
 
     if (pour.active && !hasOverfilled) {
-      // True stream-area fill volume: thin slow trickles barely raise the cup level (allowing 30-45s intricate
-      // Swan & Butterfly pours), while heavy full-tilt pours still fill & overflow realistically!
       fillLevel += engine.addedFill(dt, pour);
       if (fillLevel >= 1.005) {
         fillLevel = 1.015;

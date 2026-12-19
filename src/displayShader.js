@@ -28,6 +28,7 @@ uniform float uPitcherTilt;    // Forward pouring tilt of pitcher around +Y (rad
 uniform float uPitcherMilkZ;   // Horizontal gravity-level milk height inside pitcher
 uniform float uStreamWidth;
 uniform float uPourFlow;       // 0..1
+uniform float uStreamTaper;
 uniform float uPourHeight;     // 0..1
 uniform float uTime;
 
@@ -318,17 +319,16 @@ float sdCapsule(vec3 p, vec3 a, vec3 b, float ra, float rb) {
 vec3 evalStreamBezier(float t) {
   vec3 p0 = uSpoutWorld;
   vec3 p2 = uPourWorld;
-  vec3 p1 = vec3(mix(p0.x, p2.x, 0.62), mix(p0.y, p2.y, 0.62), p0.z + 0.02);
+  // Constant horizontal speed, accelerating downward from the lip.
+  vec3 p1 = vec3(mix(p0.xy,p2.xy,0.5), mix(p0.z,p2.z,0.12));
   float mt = 1.0 - t;
   return mt * mt * p0 + 2.0 * mt * t * p1 + t * t * p2;
 }
 
 float mapStream(vec3 w) {
-  // Stream thickness reflects BOTH height (low cushion vs high thin thread) AND flow rate (trickle vs heavy pour)!
-  float lowMix = 1.0 - smoothstep(0.12, 0.65, uPourHeight);
-  float rTop = mix(0.0038, mix(0.033, 0.051, lowMix), uStreamWidth);
+  float rTop = mix(0.0038, 0.049, uStreamWidth);
   if (uTipView) rTop *= 0.63;
-  float rBot = rTop * mix(0.63, 0.98, lowMix);
+  float rBot = rTop * uStreamTaper;
   vec3 prev = evalStreamBezier(0.0);
   float d = 1e5;
   for (int i = 1; i <= 5; i++) {
@@ -372,7 +372,101 @@ void main() {
   vec3 bgCol = vec3(0.72,0.86,0.79);
   vec3 pTable = ro + rd * (ro.z / max(-rd.z,0.0005));
   vec3 tableColor = cafeTable(pTable.xy);
-  if (rd.z < -0.0005) {
+  // 1. Analytical Coffee Surface inside Mug (z = uLiquidZ)
+  float tLiq = 1e5;
+  vec3 pLiqW = vec3(0.0);
+  vec3 pLiqM = vec3(0.0);
+  if (rd.z < -0.001) {
+    float tPlane = (uLiquidZ - ro.z) / rd.z;
+    if (tPlane > 0.1) {
+      vec3 candW = ro + rd * tPlane;
+      vec3 candM = worldToMug(candW);
+      float innerR = bowlOuterR(clamp(candM.z, 0.05, MUG_H)) - WALL_HALF * 1.15;
+      if (candM.z > 0.04 && candM.z < MUG_H + 0.035 && length(candM.xy) < innerR) {
+        tLiq = tPlane;
+        pLiqW = candW;
+        pLiqM = candM;
+      }
+    }
+  }
+
+  // 2. Raymarch 3D Ceramic Mug + Handle
+  float tMug = 1e5;
+  vec2 mugBounds = intersectSphere(ro, rd, vec3(0.0, -0.05, 0.46), 1.58);
+  if (mugBounds.y > 0.0) {
+    float t = max(0.1, mugBounds.x);
+    for (int i = 0; i < 44; i++) {
+      float d = mapMug(ro + rd * t);
+      if (d < 0.0018) { tMug = t; break; }
+      t += d * 0.84;
+      if (t > min(mugBounds.y, tLiq)) break;
+    }
+  }
+
+  // 4. Raymarch 3D Brushed Stainless-Steel Barista Pitcher + Handle (facing mug from bottom -Y -> +Y)
+  float tPitcher = 1e5;
+  float cp = cos(uPitcherTilt);
+  float sp = sin(uPitcherTilt);
+  // Center of jug in pitcher-local is (0, 0, 0.60) -> relative to SPOUT_LOCAL (0, 0.54, 1.17) is (0, -0.54, -0.57)
+  vec3 pitcherCenterW = uSpoutWorld + vec3(0.0, -0.54 * cp - 0.57 * sp, 0.54 * sp - 0.57 * cp);
+  vec2 pBounds = intersectSphere(ro, rd, pitcherCenterW, 1.28);
+  if (!uTipView && pBounds.y > 0.0) {
+    float t = max(0.1, pBounds.x);
+    for (int i = 0; i < 48; i++) {
+      float d = mapPitcher(ro + rd * t);
+      if (d < 0.0016) { tPitcher = t; break; }
+      t += d * 0.82;
+      if (t > min(pBounds.y,min(tMug,tLiq))) break;
+    }
+  }
+
+  // 5. Analytical 3D Gravity-Leveled Steamed Milk INSIDE the Pitcher (z = uPitcherMilkZ)
+  float tPMilk = 1e5;
+  vec3 pMilkW = vec3(0.0);
+  vec3 pMilkP = vec3(0.0);
+  if (!uTipView && rd.z < -0.001) {
+    float tPlane = (uPitcherMilkZ - ro.z) / rd.z;
+    if (tPlane > 0.1) {
+      vec3 candW = ro + rd * tPlane;
+      vec3 candP = worldToPitcher(candW);
+      float innerR = pitcherOuterR(candP) - P_WALL * 1.35;
+      if (candP.z > 0.05 && candP.z < PITCHER_H - 0.004 && length(candP.xy) < innerR) {
+        tPMilk = tPlane;
+        pMilkW = candW;
+        pMilkP = candP;
+      }
+    }
+  }
+
+  // 6. Raymarch 3D Parabolic Glossy Milk Stream (only when pouring!)
+  float tStream = 1e5;
+  if (uPourFlow > 0.015) {
+    vec3 midS = 0.5 * (uSpoutWorld + uPourWorld);
+    float radS = length(uSpoutWorld - uPourWorld) * 0.58 + 0.14;
+    vec2 sBounds = intersectSphere(ro, rd, midS, radS);
+    if (sBounds.y > 0.0) {
+      float t = max(uTipView ? 0.025 : 0.1, sBounds.x);
+      for (int i = 0; i < 28; i++) {
+        float d = mapStream(ro + rd * t);
+        if (d < 0.0018) { tStream = t; break; }
+        t += d * 0.9;
+        if (t > min(sBounds.y,min(tMug,tLiq))) break;
+      }
+    }
+  }
+
+  // 7. Find Closest Hit Across the Entire Unified 3D World!
+  // Material IDs: 0=Table, 1=Mug, 2=Coffee, 3=Pitcher Steel, 4=Milk in Pitcher, 5=Milk Stream
+  float tBest = 1e4;
+  int hitMat = 0;
+  if (tMug < tBest) { tBest = tMug; hitMat = 1; }
+  if (tLiq < tBest) { tBest = tLiq; hitMat = 2; }
+  if (tPitcher < tBest) { tBest = tPitcher; hitMat = 3; }
+  if (tPMilk < tBest) { tBest = tPMilk; hitMat = 4; }
+  if (tStream < tBest) { tBest = tStream; hitMat = 5; }
+
+  // Opaque surfaces hide the counter and its shadow samples.
+  if (hitMat == 0 && rd.z < -0.0005) {
     bgCol = mix(bgCol,tableColor,smoothstep(0.02,0.19,-rd.z));
 
     // Mug shadow on the mat
@@ -436,99 +530,6 @@ void main() {
       }
     }
   }
-
-  // 2. Raymarch 3D Ceramic Mug + Handle
-  float tMug = 1e5;
-  vec2 mugBounds = intersectSphere(ro, rd, vec3(0.0, -0.05, 0.46), 1.58);
-  if (mugBounds.y > 0.0) {
-    float t = max(0.1, mugBounds.x);
-    for (int i = 0; i < 44; i++) {
-      float d = mapMug(ro + rd * t);
-      if (d < 0.0018) { tMug = t; break; }
-      t += d * 0.84;
-      if (t > mugBounds.y) break;
-    }
-  }
-
-  // 3. Analytical Coffee Surface inside Mug (z = uLiquidZ)
-  float tLiq = 1e5;
-  vec3 pLiqW = vec3(0.0);
-  vec3 pLiqM = vec3(0.0);
-  if (rd.z < -0.001) {
-    float tPlane = (uLiquidZ - ro.z) / rd.z;
-    if (tPlane > 0.1) {
-      vec3 candW = ro + rd * tPlane;
-      vec3 candM = worldToMug(candW);
-      float innerR = bowlOuterR(clamp(candM.z, 0.05, MUG_H)) - WALL_HALF * 1.15;
-      if (candM.z > 0.04 && candM.z < MUG_H + 0.035 && length(candM.xy) < innerR) {
-        tLiq = tPlane;
-        pLiqW = candW;
-        pLiqM = candM;
-      }
-    }
-  }
-
-  // 4. Raymarch 3D Brushed Stainless-Steel Barista Pitcher + Handle (facing mug from bottom -Y -> +Y)
-  float tPitcher = 1e5;
-  float cp = cos(uPitcherTilt);
-  float sp = sin(uPitcherTilt);
-  // Center of jug in pitcher-local is (0, 0, 0.60) -> relative to SPOUT_LOCAL (0, 0.54, 1.17) is (0, -0.54, -0.57)
-  vec3 pitcherCenterW = uSpoutWorld + vec3(0.0, -0.54 * cp - 0.57 * sp, 0.54 * sp - 0.57 * cp);
-  vec2 pBounds = intersectSphere(ro, rd, pitcherCenterW, 1.28);
-  if (!uTipView && pBounds.y > 0.0) {
-    float t = max(0.1, pBounds.x);
-    for (int i = 0; i < 48; i++) {
-      float d = mapPitcher(ro + rd * t);
-      if (d < 0.0016) { tPitcher = t; break; }
-      t += d * 0.82;
-      if (t > pBounds.y) break;
-    }
-  }
-
-  // 5. Analytical 3D Gravity-Leveled Steamed Milk INSIDE the Pitcher (z = uPitcherMilkZ)
-  float tPMilk = 1e5;
-  vec3 pMilkW = vec3(0.0);
-  vec3 pMilkP = vec3(0.0);
-  if (!uTipView && rd.z < -0.001) {
-    float tPlane = (uPitcherMilkZ - ro.z) / rd.z;
-    if (tPlane > 0.1) {
-      vec3 candW = ro + rd * tPlane;
-      vec3 candP = worldToPitcher(candW);
-      float innerR = pitcherOuterR(candP) - P_WALL * 1.35;
-      if (candP.z > 0.05 && candP.z < PITCHER_H - 0.004 && length(candP.xy) < innerR) {
-        tPMilk = tPlane;
-        pMilkW = candW;
-        pMilkP = candP;
-      }
-    }
-  }
-
-  // 6. Raymarch 3D Parabolic Glossy Milk Stream (only when pouring!)
-  float tStream = 1e5;
-  if (uPourFlow > 0.015) {
-    vec3 midS = 0.5 * (uSpoutWorld + uPourWorld);
-    float radS = length(uSpoutWorld - uPourWorld) * 0.58 + 0.14;
-    vec2 sBounds = intersectSphere(ro, rd, midS, radS);
-    if (sBounds.y > 0.0) {
-      float t = max(uTipView ? 0.025 : 0.1, sBounds.x);
-      for (int i = 0; i < 28; i++) {
-        float d = mapStream(ro + rd * t);
-        if (d < 0.0018) { tStream = t; break; }
-        t += d * 0.9;
-        if (t > sBounds.y) break;
-      }
-    }
-  }
-
-  // 7. Find Closest Hit Across the Entire Unified 3D World!
-  // Material IDs: 0=Table, 1=Mug, 2=Coffee, 3=Pitcher Steel, 4=Milk in Pitcher, 5=Milk Stream
-  float tBest = 1e4;
-  int hitMat = 0;
-  if (tMug < tBest) { tBest = tMug; hitMat = 1; }
-  if (tLiq < tBest) { tBest = tLiq; hitMat = 2; }
-  if (tPitcher < tBest) { tBest = tPitcher; hitMat = 3; }
-  if (tPMilk < tBest) { tBest = tPMilk; hitMat = 4; }
-  if (tStream < tBest) { tBest = tStream; hitMat = 5; }
 
   if (uHasShop) {
     vec3 eye = barSpace(ro);

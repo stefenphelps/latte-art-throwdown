@@ -153,6 +153,7 @@ uniform sampler2D uDye;
 uniform vec2 uPoint;
 uniform float uRadius;
 uniform float uFloatFactor;   // 0 = deep dive under crema, 1 = floats crisp white on top
+uniform float uVolume;
 uniform float uFlowAmount;    // dt-scaled flow intensity
 uniform float uFoamRichness;
 uniform float uFillLevel;
@@ -215,7 +216,10 @@ void main() {
   // 2. Stationary/slow high pour actively SUBMERGES & REDUCES white foam under crema
   // 3. Fast high pull-through glides cleanly so advection pulls a razor-sharp pointed tulip stem!
   float diveFactor = 1.0 - uFloatFactor;
-  float subMix = uFlowAmount * (0.04 + 0.14 * diveFactor * diveProfile);
+  // Submerged milk tints the bulk espresso in proportion to the dose.
+  // Fresh foam displaces the surface locally, leaving distant crema dark.
+  float integrated = uVolume * diveFactor / max(0.1, uFillLevel);
+  float subMix = integrated + uFlowAmount * 0.14 * diveFactor * diveProfile;
   milkBase = clamp(milkBase + (1.0 - milkBase) * subMix, 0.0, 0.82);
 
   // Stationary/slow high pour uses a wide, smooth plunging subduction footprint (2.3x radius) paired with
@@ -470,16 +474,20 @@ uniform float uCupRadius;
 void main() {
   vec2 d = vUv - uSourcePoint;
   float wall = 1.0 - smoothstep(0.75, 1.0, length(vUv - 0.5) / uCupRadius);
-  vec2 radial = d * (uFlux * wall / (dot(d,d) + uCore*uCore));
+
   // Return flow on the flanks of the spreading jet. Counter-rotating
   // eddies carry the outer edges back around the advancing stream.
   vec2 side = vec2(-uJetDir.y, uJetDir.x);
   float across = dot(d, side);
   float along = dot(d, uJetDir);
-  float width = 0.185;
+  float width = 0.16;
   float envelope = exp(-dot(d,d) / (2.0*width*width));
-  vec2 circulation = side * (across * along) - uJetDir * (across * across);
-  radial += circulation * (wall * uFlux * envelope * 338.0);
+  // A swinging jet spreads more along the pour than across it.
+  // uJetDir fades to zero for a straight push, restoring radial spread.
+  vec2 spread = d + 0.30 * (uJetDir * along - side * across);
+  vec2 radial = spread * (uFlux * wall / (dot(d,d) + uCore*uCore));
+  vec2 circulation = side * (across * along * 0.7) - uJetDir * (across * across);
+  radial += circulation * (wall * uFlux * envelope * 545.0);
   fragColor = vec4(texture(uVelocity, vUv).xy + radial, 0.0, 1.0);
 }
 `;
@@ -537,10 +545,16 @@ out vec4 fragColor;
 uniform sampler2D uVelocity;
 uniform sampler2D uPhiN;      // Original field
 uniform sampler2D uPhiHat;    // Forward advected
-uniform sampler2D uPhiHat2;   // Backward advected from phiHat
 uniform vec2 uDyeTexelSize;
 uniform float uDt;
 uniform float uCupRadius;
+
+vec2 inCup(vec2 uv) {
+  vec2 d = uv - 0.5;
+  float r = length(d);
+  float edge = uCupRadius - 0.003;
+  return r > edge ? 0.5 + d * (edge / r) : uv;
+}
 
 void main() {
   vec2 vel = texture(uVelocity, vUv).xy;
@@ -549,17 +563,12 @@ void main() {
     fragColor = texture(uPhiN, vUv);
     return;
   }
-  vec2 prevUv = vUv - uDt * vel;
-
-  vec2 prevD = prevUv - 0.5;
-  float prevR = length(prevD);
-  if (prevR > uCupRadius - 0.003) {
-    prevUv = 0.5 + prevD * ((uCupRadius - 0.003) / max(prevR, 1e-5));
-  }
+  vec2 prevUv = inCup(vUv - uDt * vel);
+  vec2 reverseUv = inCup(vUv + uDt * vel);
 
   vec4 phiN = texture(uPhiN, vUv);
   vec4 phiHat = texture(uPhiHat, vUv);
-  vec4 phiHat2 = texture(uPhiHat2, vUv);
+  vec4 phiHat2 = texture(uPhiHat, reverseUv);
 
   // 2nd-order MacCormack correction
   vec4 corrected = phiHat + 0.5 * (phiN - phiHat2);
