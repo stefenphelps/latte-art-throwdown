@@ -44,8 +44,8 @@
 
         <div class="ghost-tr">
           <button id="btnGuide" class="ghost-btn active" title="Toggle Pattern Guide (G)">◎</button>
-          <button id="btnMode" class="ghost-btn" title="Switch Touch / Phone Gyroscope"><span id="modeIcon">☝</span></button>
-          <button id="btnCalibrate" class="ghost-btn" title="Calibrate Phone Hold" hidden>⌖</button>
+          <button id="btnMode" class="ghost-btn" title="Switch touch / tilt"><span id="modeIcon">☝</span></button>
+          <button id="btnCalibrate" class="ghost-btn" title="Center tip and reset tilt" hidden>⌖</button>
           <button id="btnReset" class="ghost-btn" title="Fresh Espresso Shot (R)">↺</button>
           <button id="btnPhysics" class="ghost-btn" title="Milk Physics Lab">⚙</button>
         </div>
@@ -58,10 +58,9 @@
         <div id="touchHeight" hidden>
           <div class="height-readout">
             <output id="heightValue" for="heightRange" aria-live="off"></output>
-            <button id="cameraAim" type="button" hidden>Camera aim</button>
-            <button id="heightMotion" type="button" hidden>Motion</button>
+            <output id="flowValue" aria-live="off"></output>
+            <span id="aimMap" aria-hidden="true" hidden><i id="aimDot"></i></span>
           </div>
-          <output id="reachValue" aria-live="off" hidden></output>
           <div class="height-options">
             <button id="dipLow" type="button">Foam</button>
             <input id="heightRange" aria-label="Pitcher height" type="range" min="0" max="1" step="0.01" value="0.8">
@@ -99,37 +98,21 @@
       </div>
     </aside>
 
-    <div id="cardSetup" class="modal-backdrop" hidden>
-      <section class="modal-card" role="dialog" aria-labelledby="cardTitle">
-        <h3 id="cardTitle">Camera aim · Experimental</h3>
-        <p>Lay a blank white index card about 15 cm wide on a dark table. Keep the long edge horizontal. Hold the phone above it, tilted up about 30°, with all four corners in view.</p>
-        <p>The rear camera tracks position. Tilt still controls flow. Frames stay on this device and are never saved.</p>
-        <div id="cardPreview">
-          <video id="cardVideo" muted playsinline autoplay hidden></video>
-        </div>
-        <p id="cardMessage" role="status"></p>
-        <div class="modal-actions">
-          <button id="cardCancel" class="secondary-btn">Cancel</button>
-          <button id="cardConfirm" class="serve-btn">Start camera</button>
-        </div>
-      </section>
-    </div>
-
     <!-- Gyro Permission Modal -->
     <div id="gyroModal" class="modal-backdrop" hidden>
       <div class="modal-card">
-        <h3>Gyroscope Pitcher Mode</h3>
+        <h3>Tilt to Pour</h3>
         <p id="gyroModalMsg">
-          Hold still to center the pitcher. Move left, right, forward or back to aim. Lower your phone to float foam and lift to cut. Tap Foam or Lift to lock the height. Use motion restores height tracking. Tap ⌖ to recenter.
+          Hold your phone at a comfortable resting angle. Tilt the top edge away to pour and return to rest to stop. Tap ⌖ to reset your resting angle and center the tip.
         </p>
         <div class="gyro-tips">
           <div><strong>Tilt Forward</strong> → Pour speed (0–100%)</div>
-          <div><strong>Roll / Twist</strong> → Fine aim across / along the cup</div>
-          <div><strong>Hold Screen</strong> → Dip low · Drag vertically to adjust reach</div>
+          <div><strong>Drag</strong> → Move across the cup in any direction</div>
+          <div><strong>Foam / Lift</strong> → Set height or fine-tune with the slider</div>
         </div>
         <div class="modal-actions">
           <button id="btnCancelGyro" class="secondary-btn">Stay Touch</button>
-          <button id="btnEnableGyro" class="serve-btn">Enable Gyro</button>
+          <button id="btnEnableGyro" class="serve-btn">Enable Tilt</button>
         </div>
       </div>
     </div>

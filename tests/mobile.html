@@ -17,7 +17,7 @@ frame.srcdoc = html.replace('<head>', `<head><base href="../"><script>
   const media = window.matchMedia.bind(window);
   window.matchMedia = q => q === '(pointer: coarse)' ? {matches:true} : media(q);
   window.DeviceOrientationEvent = {requestPermission: async () => ${JSON.stringify(mode)}};
-  window.DeviceMotionEvent = window.DeviceOrientationEvent;
+
 <\/script>`);
 await loaded;
 const lab = win.__cremaLab;
@@ -28,34 +28,22 @@ const orient = (beta, gamma = 0, alpha = 0) => {
 win.document.getElementById('btnFreePour').click();
 await wait(100);
 orient(52);
-let timeStamp = 0;
-function travel(distance) {
-  const beta = 52 * Math.PI/180;
-  for (let i = 0; i <= 96; i++) {
-    const a = i < 72 ? distance * 2*Math.PI/1.44 * Math.sin(i * 2*Math.PI/72) : 0;
-    const sample = new win.Event('devicemotion');
-    Object.defineProperty(sample, 'timeStamp', {value:timeStamp});
-    timeStamp += 1000/60;
-    sample.acceleration = {x:0,y:a*Math.sin(beta),z:a*Math.cos(beta)};
-    win.dispatchEvent(sample);
+function drag(dx,dy) {
+  const stage = win.document.getElementById('cupStage');
+  for (const [type,x,y] of [['pointerdown',200,300],['pointermove',200+dx,300+dy],['pointerup',200+dx,300+dy]]) {
+    stage.dispatchEvent(new win.PointerEvent(type, {pointerType:'touch', pointerId:1, clientX:x, clientY:y}));
   }
 }
-travel(0);
 await wait(300);
 output.value = JSON.stringify(lab.getState(),null,2);
 for (const [label, action] of Object.entries({
-  'Lower 8 cm': () => travel(-0.08),
-  'Raise 8 cm': () => travel(0.08),
-  'Low pour': () => {
-    orient(27);
-    win.document.getElementById('cupStage').dispatchEvent(new win.PointerEvent('pointerdown'));
-  },
-  'High pour': () => {
-    orient(27);
-    win.document.getElementById('cupStage').dispatchEvent(new win.PointerEvent('pointerup'));
-  },
+  'Forward': () => drag(0,-60),
+  'Back': () => drag(0,60),
+  'Left': () => drag(-60,0),
+  'Right': () => drag(60,0),
+  'Pour': () => orient(27),
   'Stop': () => orient(52),
-  'Aim': () => orient(52,8,9),
+  'Twist': () => orient(52,8,9),
   'Recenter': () => win.document.getElementById('btnCalibrate').click(),
   'Switch': () => win.document.getElementById('btnMode').click(),
 })) {

@@ -6,9 +6,7 @@
 //   - A / D or ArrowLeft / ArrowRight -> horizontal left/right swing for crisp Rosetta wiggles
 //   - Scroll Wheel or 1 / 2 / 3 (plus Shift=heavy, C/Alt=fine trickle) -> pour flow rate / stream thickness
 //   - Drag mug ceramic rim/handle (or Q / E) -> rotate cup 360°
-// Phone (Gyroscope + Compass):
-//   - Relative movement -> XYZ, pitch -> flow, roll/twist -> fine XY, hold -> dip
-
+// Phone: tilt for flow, drag to aim, select height independently.
 import { PhoneMotion } from './phoneMotion.js';
 
 import { raycastViewportToCoffee } from './cup3d.js';
@@ -68,15 +66,12 @@ export class PitcherController {
     this._keysHeld = new Set();
     this._activePointerId = null;
 
-    // Gyroscope & compass sensor state
+    // Tilt controls
     this.gyroSupported = typeof window !== 'undefined' && 'DeviceOrientationEvent' in window;
     this.gyroActive = false;
     this.motion = new PhoneMotion();
     this._gyroSession = 0;
-    this.manualHeight = null;
-    this.hasAcceleration = false;
-    this.cameraPosition = null;
-    this._touchY = 0;
+    this._drag = null;
 
     this._bindEvents();
   }
@@ -105,8 +100,9 @@ export class PitcherController {
 
       if (this.mode === 'gyro') {
         this._pointerDown = true;
-        this._touchStart = e.clientY;
-        this._startOffset = this._touchY;
+        const {width, height} = el.getBoundingClientRect();
+        // Relative travel keeps the same gain as the tip camera moves and zooms.
+        this._drag = {x: e.clientX, y: e.clientY, scale: 2 / Math.max(1, Math.min(width, height))};
         return;
       }
 
@@ -147,9 +143,15 @@ export class PitcherController {
 
       if (this.mode === 'pointer') {
         this._updatePointerCoords(e);
-      } else if (this.mode === 'gyro' && this._pointerDown) {
-        const dy = (e.clientY - this._touchStart) / this.el.clientHeight;
-        this._touchY = Math.max(-0.86, Math.min(0.86, this._startOffset + dy * 3));
+      } else if (this._drag) {
+        const drag = this._drag;
+        const x = this.targetCx + (e.clientX - drag.x) * drag.scale;
+        const y = this.targetCy + (e.clientY - drag.y) * drag.scale;
+        const limit = Math.max(1, Math.hypot(x, y) / 0.86);
+        this.targetCx = x / limit;
+        this.targetCy = y / limit;
+        drag.x = e.clientX;
+        drag.y = e.clientY;
       }
     });
 
@@ -166,12 +168,14 @@ export class PitcherController {
       }
       this._pointerDown = false;
       this._activePointerId = null;
+      this._drag = null;
 
       this.onStateChange();
     };
 
     el.addEventListener('pointerup', endPointer);
     el.addEventListener('pointercancel', endPointer);
+    el.addEventListener('lostpointercapture', endPointer);
 
     // Scroll wheel smoothly adjusts pour flow rate / stream thickness (fine trickle 18% <-> heavy pour 100%)
     el.addEventListener(
@@ -246,16 +250,12 @@ export class PitcherController {
         clearTimeout(this._gyroTimeout);
         this.gyroActive = true;
         this.mode = 'gyro';
+        this._activePointerId = null;
+        this._isRotatingCup = false;
+        el.classList.remove('is-rotating');
+        this.targetHeight = this.baseHeightSetting;
         this._pointerDown = false;
         this._wiggleX = 0;
-        this.onStateChange();
-      }
-    };
-    this._onDeviceMotion = (e) => {
-      if (!this.motion.move(e)) return;
-      this.lastAccelerationAt = performance.now();
-      if (!this.hasAcceleration && this.motion.samples >= 3) {
-        this.hasAcceleration = true;
         this.onStateChange();
       }
     };
@@ -309,28 +309,12 @@ export class PitcherController {
   }
 
   _updateTargetHeight() {
-    if (this.mode === 'pointer') {
-      if (this._spaceDown || this._rightMouseDown) {
-        this.targetHeight = 0.85; // Quick lift HIGH (~5.2") for diving base / cutting
-      } else {
-        this.targetHeight = this.baseHeightSetting;
-      }
-      this.onStateChange();
-    }
-  }
-
-  resumeHeightMotion() {
-    this.manualHeight = null;
-    this.motion.resetHeight();
+    const quickLift = this.mode === 'pointer' && (this._spaceDown || this._rightMouseDown);
+    this.targetHeight = quickLift ? 0.85 : this.baseHeightSetting;
     this.onStateChange();
   }
 
   setBaseHeight(val) {
-    if (this.gyroActive) {
-      this.manualHeight = Math.max(0, Math.min(1, val));
-      this.onStateChange();
-      return;
-    }
     this.baseHeightSetting = Math.max(0, Math.min(1, val));
     this._updateTargetHeight();
   }
@@ -356,22 +340,15 @@ export class PitcherController {
     if (this.gyroActive) return true;
     const session = ++this._gyroSession;
     try {
-      // Both iOS prompts must start within the level-selection gesture.
-      const request = (api) => api?.requestPermission ? api.requestPermission() : 'granted';
-      const [orientation, motion] = await Promise.allSettled([
-        request(window.DeviceOrientationEvent), request(window.DeviceMotionEvent),
-      ]);
+      const orientation = await (window.DeviceOrientationEvent.requestPermission?.() ?? 'granted');
       if (session !== this._gyroSession) return false;
-      if (orientation.value !== 'granted') {
+      if (orientation !== 'granted') {
         this.onGyroError('Orientation permission was declined. Touch controls are still available.');
         return false;
       }
       this.hasAcceleration = false;
       this.motion = new PhoneMotion();
       window.addEventListener('deviceorientation', this._onDeviceOrientation, true);
-      if (motion.value === 'granted') {
-        window.addEventListener('devicemotion', this._onDeviceMotion, true);
-      }
       this._gyroTimeout = setTimeout(() => {
         if (!this.gyroActive && session === this._gyroSession) {
           this.disableGyroMode();
@@ -386,26 +363,25 @@ export class PitcherController {
   }
 
   disableGyroMode() {
-    this.manualHeight = null;
     this._gyroSession++;
     clearTimeout(this._gyroTimeout);
     window.removeEventListener('deviceorientation', this._onDeviceOrientation, true);
-    window.removeEventListener('devicemotion', this._onDeviceMotion, true);
     this.gyroActive = false;
-    this.cameraPosition = null;
-    this.hasAcceleration = false;
     this.mode = 'pointer';
     this._pointerDown = false;
-    this._touchY = 0;
+    this._drag = null;
+    this._activePointerId = null;
     this.flow = 0;
     this.targetHeight = this.baseHeightSetting;
     this.onStateChange();
   }
 
   calibrateGyro() {
-    this.manualHeight = null;
     this.motion.reset();
-    this._touchY = 0;
+    this._pointerDown = false;
+    this.isPouring = false;
+    this._drag = null;
+    this._activePointerId = null;
     this.targetCx = 0;
     this.targetCy = 0.04;
     this.flow = 0;
@@ -471,23 +447,9 @@ export class PitcherController {
     let desiredFlow = 0;
 
     if (this.mode === 'gyro' && this.gyroActive) {
-      if (this.hasAcceleration && performance.now() - this.lastAccelerationAt > 600) {
-        this.hasAcceleration = false;
-        this.onStateChange();
-      }
-      const { pitch, roll, yaw } = this.motion;
-      const [x,y,z] = this.cameraPosition ?? this.motion.position;
+      const { pitch } = this.motion;
       const tilt = (pitch - 4.5) * this.physics.gyroTiltSensitivity / 27;
       desiredFlow = this.locked ? 0 : Math.max(0, Math.min(1, tilt));
-      // Camera coordinates already compensate for rotation. Adding wrist
-      // steering a second time would move the spout as the player tips.
-      const steerX = this.cameraPosition ? 0 : roll * this.physics.gyroRollSensitivity / 19;
-      const steerY = this.cameraPosition ? 0 : yaw * this.physics.gyroCompassBlend / 14;
-      this.targetCx = x * 9 + steerX;
-      this.targetCy = y * 9 + steerY + this._touchY;
-      // About 7 cm down from neutral reaches the foam range.
-      const sensedHeight = Math.max(0, Math.min(1, 0.8 + z * 12));
-      this.targetHeight = this._pointerDown ? 0.06 : (this.manualHeight ?? sensedHeight);
       if (!this.isPouring && desiredFlow > 0.03) this.onFirstPour();
       this.isPouring = !this.locked && desiredFlow > 0.03;
     } else {
@@ -510,7 +472,7 @@ export class PitcherController {
       combinedY *= 0.86 / combR;
     }
 
-    const posFollow = 1 - Math.exp(-26 * safeDt);
+    const posFollow = this.gyroActive ? 1 : 1 - Math.exp(-26 * safeDt);
     this.cx += (combinedX - this.cx) * posFollow;
     this.cy += (combinedY - this.cy) * posFollow;
 

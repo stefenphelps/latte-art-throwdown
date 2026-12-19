@@ -65,10 +65,8 @@ export const DEFAULT_PHYSICS = {
   camAzimuthDeg: -32,       // Peeks past left side of bottom pitcher so spout, stream & coffee stay 100% visible!
   camZoom: 1.54,            // Balanced framing for centered mug + bottom-approaching pitcher
 
-  // Gyroscope & compass ergonomics
+  // Phone tilt
   gyroTiltSensitivity: 1.0, // Pitch forward sensitivity (flow speed)
-  gyroRollSensitivity: 1.15,// Wrist roll sensitivity (X-axis wiggle)
-  gyroCompassBlend: 0.45,   // Yaw sensitivity for forward and backward reach
 };
 
 export const PHYSICS_PRESETS = {
@@ -233,21 +231,5 @@ export const PHYSICS_SLIDERS = [
     max: 2.0,
     step: 0.05,
     desc: 'Phone forward-tilt sensitivity for pour flow rate.',
-  },
-  {
-    key: 'gyroRollSensitivity',
-    label: 'Gyro Wiggle Sensitivity',
-    min: 0.5,
-    max: 2.2,
-    step: 0.05,
-    desc: 'Phone wrist-roll sensitivity for rosetta side-to-side wiggle.',
-  },
-  {
-    key: 'gyroCompassBlend',
-    label: 'Twist Reach',
-    min: 0.0,
-    max: 1.0,
-    step: 0.05,
-    desc: 'Adjust how far a twist moves the spout toward or away from you.',
   },
 ];

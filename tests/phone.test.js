@@ -12,67 +12,83 @@ function close(actual, expected, tolerance = 1e-6) {
   assert.ok(Math.abs(actual - expected) < tolerance, actual + ' vs ' + expected);
 }
 
-test('orientation calibration, compass wrap, rotation and missing heading', () => {
+test('tilt ignores heading and roll, and zeroes when the screen rotates', () => {
   const m = new PhoneMotion();
-  assert.equal(m.orient({beta:null,gamma:1},0), false);
-  m.orient({alpha:358,beta:55,gamma:0},0);
-  m.orient({alpha:2,beta:32,gamma:0},0);
-  close(m.yaw,-4);
-  close(m.pitch,23);
-  close(m.roll,0);
-  m.orient({alpha:null,beta:0,gamma:-50},90);
-  close(m.pitch,0);
-  m.orient({alpha:null,beta:0,gamma:-25},90);
-  close(m.pitch,25);
-  close(m.roll,0);
-  close(m.yaw,0);
-});
-
-test('a tilted phone translates on each world axis and holds still without drift', () => {
-  const c = Math.SQRT1_2;
-  for (const [axis, acceleration] of [
-    [0,{x:3,y:0,z:0}], [1,{x:0,y:-3*c,z:3*c}], [2,{x:0,y:3*c,z:3*c}],
-  ]) {
-    const m = new PhoneMotion();
-    m.orient({beta:45,gamma:0,alpha:88},0);
-    for (let i = 0; i < 50; i++) {
-      m.move({acceleration: i < 12 ? acceleration : {x:0,y:0,z:0}, timeStamp:10*i});
-    }
-    assert.ok(m.position[axis] > 0.03);
-    m.position.forEach((value,i) => { if (i !== axis) close(value,0); });
-    assert.deepEqual(m.velocity,[0,0,0]);
-    m.reset();
-    assert.deepEqual(m.position,[0,0,0]);
+  assert.equal(m.orient({beta:null, gamma:0}), false);
+  m.orient({beta:52, gamma:0});
+  m.orient({beta:32, gamma:45, alpha:270});
+  close(m.pitch, 20);
+  for (const angle of [90, -90]) {
+    m.orient({beta:0, gamma:-angle/2}, angle);
+    close(m.pitch, 0);
+    m.orient({beta:0, gamma:-angle/3}, angle);
+    close(m.pitch, 15);
   }
 });
 
-test('permission denial stays in touch mode and valid readings enable motion', async () => {
+test('tilt, drag and height stay independent, including multi-touch and cancellation', async () => {
   const win = globalThis.window = new EventTarget();
   win.DeviceOrientationEvent = {requestPermission: async () => 'denied'};
-  const p = new PitcherController(new EventTarget(), DEFAULT_PHYSICS);
-  assert.equal(await p.enableGyroMode(),false);
-  assert.equal(p.mode,'pointer');
+  const stage = new EventTarget();
+  stage.getBoundingClientRect = () => ({width:390, height:740});
+  stage.classList = {remove() {}};
+  const p = new PitcherController(stage, DEFAULT_PHYSICS);
+  const pointer = (type, clientX, clientY, pointerId = 1) => stage.dispatchEvent(
+    Object.assign(new Event(type), {pointerId, pointerType:'touch', button:0, clientX, clientY}));
+  const tilt = (beta, gamma = 0) => win.dispatchEvent(
+    Object.assign(new Event('deviceorientation'), {beta, gamma}));
+  const settle = () => {
+    for (let i = 0; i < 60; i++) p.update(1/60, 0.5);
+  };
+  assert.equal(await p.enableGyroMode(), false);
+  assert.equal(p.mode, 'pointer');
   win.DeviceOrientationEvent.requestPermission = async () => 'granted';
-  win.DeviceMotionEvent = win.DeviceOrientationEvent;
-  assert.equal(await p.enableGyroMode(),true);
-  assert.equal(p.mode,'pointer');
-  const orient = (beta, gamma, alpha) => win.dispatchEvent(
-    Object.assign(new Event('deviceorientation'), {beta,gamma,alpha}));
-  orient(55,0,0);
-  assert.equal(p.mode,'gyro');
-  orient(31,6,6);
-  for (let i=0; i<14; i++) {
-    const event = new Event('devicemotion');
-    Object.defineProperty(event, 'timeStamp', {value:i*20});
-    event.acceleration = {x:0,y:-2,z:-3};
-    win.dispatchEvent(event);
-  }
-  for (let i=0; i<20; i++) p.update(1/60,0.6);
-  assert.ok(p.cx>0.15 && p.cy< -0.1 && p.height<0.1 && p.flow>0.6);
+  assert.equal(await p.enableGyroMode(), true);
+  assert.equal(p.mode, 'pointer');
+  tilt(55);
+  assert.equal(p.mode, 'gyro');
+  pointer('pointerdown',100,200);
+  pointer('pointermove',139,122);
+  settle();
+  close(p.cx,0.2);
+  close(p.cy,-0.36);
+  close(p.height,0.8);
+  close(p.flow,0);
+  pointer('pointerdown',20,500,2);
+  p.setBaseHeight(0.06);
+  pointer('pointerup',20,500,2);
+  pointer('pointermove',100,161);
+  pointer('pointerup',100,161);
+  tilt(30,33);
+  settle();
+  close(p.cx,0);
+  close(p.cy,-0.16);
+  close(p.height,0.06);
+  close(p.flow,20.5/27);
+  pointer('pointerdown',320,400);
+  p.setBaseHeight(0.84);
+  settle();
+  close(p.cy,-0.16);
+  close(p.height,0.84);
+  close(p.flow,20.5/27);
+  pointer('pointermove',320,700);
+  settle();
+  close(p.cy,0.86);
+  pointer('pointermove',320,661);
+  pointer('pointercancel',320,661);
+  pointer('pointermove',100,100);
+  tilt(55);
+  settle();
+  close(p.cy,0.66);
+  close(p.flow,0);
+  tilt(30);
   p.calibrateGyro();
-  close(p.update(1/60,0.6).flow,0);
+  settle();
+  close(p.cy,0.04);
+  close(p.height,0.84);
+  close(p.flow,0);
   p.disableGyroMode();
-  orient(12,0,0);
+  tilt(10);
   assert.equal(p.mode,'pointer');
   delete globalThis.window;
 });
@@ -97,45 +113,4 @@ test('active and idle spout views agree with raycast and rotated guides', () => 
   }
   updateCameraFromPhysics(DEFAULT_PHYSICS);
   close(CUP_3D.fovScale, DEFAULT_PHYSICS.camZoom);
-});
-
-test('a real stop after an 8 cm dip stays low, then a lift returns high', () => {
-  for (const hz of [30, 60, 100]) {
-    for (const duration of [0.4, 0.8, 1.2, 1.6]) {
-      globalThis.window = new EventTarget();
-      const p = new PitcherController(new EventTarget(), DEFAULT_PHYSICS);
-      p.mode = 'gyro';
-      p.gyroActive = true;
-      p.motion.orient({beta:55, gamma:0},0);
-      p.motion.orient({beta:30, gamma:0},0);
-      let frame = 0;
-      function travel(distance) {
-        for (let i=0; i < (duration+0.6)*hz; i++) {
-          // Smooth rest-to-rest motion including the opposite braking impulse.
-          const t = i/hz;
-          const a = t < duration ? 2*Math.PI*distance/duration**2*Math.sin(2*Math.PI*t/duration) : 0;
-          p.motion.move({
-            timeStamp: frame++*1000/hz,
-            acceleration: {x:0,y:a/2,z:a*Math.sqrt(3)/2},
-          });
-          p.update(1/hz,0.6);
-        }
-      }
-      travel(-0.08);
-      assert.ok(p.height < DEFAULT_PHYSICS.floatHeightCutoff, [hz,duration,p.height].join(' '));
-      close(p.flow,20.5/27);
-      travel(0.08);
-      close(p.height,0.8,0.05);
-      p.setBaseHeight(0.06);
-      travel(0.08);
-      close(p.height,0.06);
-      p.setBaseHeight(0.84);
-      travel(-0.08);
-      close(p.height,0.84);
-      p.resumeHeightMotion();
-      travel(-0.08);
-      assert.ok(p.height < DEFAULT_PHYSICS.floatHeightCutoff);
-    }
-  }
-  delete globalThis.window;
 });
