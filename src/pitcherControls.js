@@ -75,6 +75,7 @@ export class PitcherController {
     this._gyroSession = 0;
     this.manualHeight = null;
     this.hasAcceleration = false;
+    this.cameraPosition = null;
     this._touchY = 0;
 
     this._bindEvents();
@@ -251,8 +252,9 @@ export class PitcherController {
       }
     };
     this._onDeviceMotion = (e) => {
-      this.motion.move(e);
-      if (!this.hasAcceleration && this.motion.lastTime != null) {
+      if (!this.motion.move(e)) return;
+      this.lastAccelerationAt = performance.now();
+      if (!this.hasAcceleration && this.motion.samples >= 3) {
         this.hasAcceleration = true;
         this.onStateChange();
       }
@@ -390,6 +392,8 @@ export class PitcherController {
     window.removeEventListener('deviceorientation', this._onDeviceOrientation, true);
     window.removeEventListener('devicemotion', this._onDeviceMotion, true);
     this.gyroActive = false;
+    this.cameraPosition = null;
+    this.hasAcceleration = false;
     this.mode = 'pointer';
     this._pointerDown = false;
     this._touchY = 0;
@@ -467,11 +471,20 @@ export class PitcherController {
     let desiredFlow = 0;
 
     if (this.mode === 'gyro' && this.gyroActive) {
-      const { pitch, roll, yaw, position: [x,y,z] } = this.motion;
+      if (this.hasAcceleration && performance.now() - this.lastAccelerationAt > 600) {
+        this.hasAcceleration = false;
+        this.onStateChange();
+      }
+      const { pitch, roll, yaw } = this.motion;
+      const [x,y,z] = this.cameraPosition ?? this.motion.position;
       const tilt = (pitch - 4.5) * this.physics.gyroTiltSensitivity / 27;
       desiredFlow = this.locked ? 0 : Math.max(0, Math.min(1, tilt));
-      this.targetCx = x * 9 + roll * this.physics.gyroRollSensitivity / 19;
-      this.targetCy = y * 9 + yaw * this.physics.gyroCompassBlend / 14 + this._touchY;
+      // Camera coordinates already compensate for rotation. Adding wrist
+      // steering a second time would move the spout as the player tips.
+      const steerX = this.cameraPosition ? 0 : roll * this.physics.gyroRollSensitivity / 19;
+      const steerY = this.cameraPosition ? 0 : yaw * this.physics.gyroCompassBlend / 14;
+      this.targetCx = x * 9 + steerX;
+      this.targetCy = y * 9 + steerY + this._touchY;
       // About 7 cm down from neutral reaches the foam range.
       const sensedHeight = Math.max(0, Math.min(1, 0.8 + z * 12));
       this.targetHeight = this._pointerDown ? 0.06 : (this.manualHeight ?? sensedHeight);

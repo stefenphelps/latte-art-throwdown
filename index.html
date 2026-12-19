@@ -58,8 +58,10 @@
         <div id="touchHeight" hidden>
           <div class="height-readout">
             <output id="heightValue" for="heightRange" aria-live="off"></output>
+            <button id="cameraAim" type="button" hidden>Camera aim</button>
             <button id="heightMotion" type="button" hidden>Motion</button>
           </div>
+          <output id="reachValue" aria-live="off" hidden></output>
           <div class="height-options">
             <button id="dipLow" type="button">Foam</button>
             <input id="heightRange" aria-label="Pitcher height" type="range" min="0" max="1" step="0.01" value="0.8">
@@ -96,6 +98,22 @@
         <button id="btnResetPhysics" class="secondary-btn">Reset</button>
       </div>
     </aside>
+
+    <div id="cardSetup" class="modal-backdrop" hidden>
+      <section class="modal-card" role="dialog" aria-labelledby="cardTitle">
+        <h3 id="cardTitle">Camera aim · Experimental</h3>
+        <p>Lay a blank white index card about 15 cm wide on a dark table. Keep the long edge horizontal. Hold the phone above it, tilted up about 30°, with all four corners in view.</p>
+        <p>The rear camera tracks position. Tilt still controls flow. Frames stay on this device and are never saved.</p>
+        <div id="cardPreview">
+          <video id="cardVideo" muted playsinline autoplay hidden></video>
+        </div>
+        <p id="cardMessage" role="status"></p>
+        <div class="modal-actions">
+          <button id="cardCancel" class="secondary-btn">Cancel</button>
+          <button id="cardConfirm" class="serve-btn">Start camera</button>
+        </div>
+      </section>
+    </div>
 
     <!-- Gyro Permission Modal -->
     <div id="gyroModal" class="modal-backdrop" hidden>

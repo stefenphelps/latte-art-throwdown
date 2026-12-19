@@ -937,3 +937,23 @@ input[type="range"]::-webkit-slider-thumb {
   #touchHeight { bottom: max(8px, env(safe-area-inset-bottom)); }
   .control-whisper { display: none; }
 }
+
+#cardSetup .modal-card { max-height: 92dvh; overflow: auto; }
+#cardPreview video { width: 100%; max-height: 34dvh; object-fit: contain; }
+#cardConfirm:disabled { opacity: 0.5; }
+#gameView > #cardVideo {
+  position: absolute;
+  z-index: 16;
+  left: 12px;
+  top: calc(env(safe-area-inset-top) + 64px);
+  width: min(18vw, 86px);
+  max-height: 18dvh;
+  border-radius: 10px;
+  pointer-events: none;
+}
+#reachValue { color: var(--cream-muted); }
+#touchHeight { max-width: calc(100vw - 24px); }
+#heightRange { min-width: 0; flex: 1; }
+@media (max-height: 520px) {
+  #gameView > #cardVideo { top: 10px; left: 64px; }
+}

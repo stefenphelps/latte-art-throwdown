@@ -13,8 +13,9 @@ export class PhoneMotion {
     this.position = [0, 0, 0];
     this.velocity = [0, 0, 0];
     this.lastTime = null;
-    this.quiet = 0;
-    this.verticalQuiet = 0;
+    this.quiet = [0, 0, 0];
+    this.samples = 0;
+    this.sign = 1;
     this.center = this.pose;
     this.pitch = this.roll = this.yaw = 0;
   }
@@ -22,7 +23,7 @@ export class PhoneMotion {
   resetHeight() {
     this.position[2] = 0;
     this.velocity[2] = 0;
-    this.verticalQuiet = 0;
+    this.quiet[2] = 0;
   }
 
   orient({alpha, beta, gamma}, angle) {
@@ -39,6 +40,7 @@ export class PhoneMotion {
       c * Math.cos(g)) / rad + (a ?? 0);
     this.pose = {
       angle, a, b, g, heading,
+      up: [rightZ, topZ, upZ],
       pitch: Math.atan2(topZ, upZ) / rad,
       roll: -Math.asin(clamp(rightZ, 1)) / rad,
     };
@@ -49,7 +51,7 @@ export class PhoneMotion {
     return true;
   }
 
-  move({acceleration, timeStamp}) {
+  move({acceleration, accelerationIncludingGravity: total, timeStamp}) {
     if (!this.pose || !acceleration) return;
     const {x,y,z} = acceleration;
     if (![x,y,z,timeStamp].every(Number.isFinite)) return;
@@ -57,41 +59,43 @@ export class PhoneMotion {
     const first = this.lastTime == null;
     this.lastTime = timeStamp;
     if (first || dt <= 0 || dt > 0.12) {
+      this.samples = 0;
       this.velocity.fill(0);
       return;
     }
 
-    // Rotate gravity-free acceleration into the level frame at calibration.
+    this.samples++;
+    // Compare measured gravity with the orientation-derived upward vector.
+    // Core Motion and other browsers can report opposite accelerometer signs.
     const {a,b,g} = this.pose;
+    const sb = Math.sin(b), cb = Math.cos(b), sg = Math.sin(g), cg = Math.cos(g);
+    if (total && [total.x,total.y,total.z].every(Number.isFinite)) {
+      const projection = -(total.x-x)*cb*sg + (total.y-y)*sb + (total.z-z)*cb*cg;
+      if (Math.abs(projection) > 7 && Math.abs(projection) < 12) {
+        this.sign = Math.sign(projection);
+      }
+    }
     const az = ((a ?? 0) - this.center.heading) * rad;
-    const right = Math.cos(g)*x + Math.sin(g)*z;
-    const normal = Math.cos(g)*z - Math.sin(g)*x;
-    const forward = Math.cos(b)*y - Math.sin(b)*normal;
+    const right = cg*x + sg*z;
+    const normal = cg*z - sg*x;
+    const forward = cb*y - sb*normal;
     const accel = [
       Math.cos(az)*right - Math.sin(az)*forward,
       -Math.sin(az)*right - Math.cos(az)*forward,
-      Math.sin(b)*y + Math.cos(b)*normal,
+      sb*y + cb*normal,
     ];
 
-    // Short relative strokes only. Stop integrating at rest and bound
-    // excursions so sensor bias cannot accumulate unlimited drift.
-    this.quiet = Math.hypot(x,y,z) < 0.18 ? this.quiet + dt : 0;
-    for (let i = 0; i < 2; i++) {
-      const input = Math.abs(accel[i]) < 0.14 ? 0 : clamp(accel[i], 8);
-      const v = (this.velocity[i] + input * dt) * Math.exp(-1.8 * dt);
-      this.velocity[i] = this.quiet > 0.09 ? 0 : clamp(v, 0.8);
-      this.position[i] = clamp(this.position[i] + dt * this.velocity[i], 0.13);
+    // Coast through the midpoint of a stroke. Reset each axis independently
+    // so wiggling sideways cannot sustain drift in reach or height.
+    for (let i = 0; i < 3; i++) {
+      const previous = this.velocity[i];
+      const input = this.sign * clamp(accel[i], 8);
+      const moving = Math.abs(input) > (previous ? 0.055 : 0.12);
+      this.quiet[i] = moving ? 0 : this.quiet[i] + dt;
+      const next = (previous + (moving ? input * dt : 0)) * Math.exp(-0.24 * dt);
+      this.velocity[i] = this.quiet[i] > 0.18 ? 0 : clamp(next, 0.8);
+      this.position[i] = clamp(this.position[i] + dt * (previous + this.velocity[i]) / 2, 0.13);
     }
-
-    // A dip accelerates down, coasts, then brakes upward. Strong damping
-    // or a velocity reset at the midpoint makes braking undo the dip.
-    // Use a separate vertical deadband and coast through short zeroes.
-    const vertical = clamp(accel[2], 8);
-    const moving = Math.abs(vertical) > (this.velocity[2] ? 0.055 : 0.12);
-    this.verticalQuiet = moving ? 0 : this.verticalQuiet + dt;
-    const previous = this.velocity[2];
-    const next = (previous + (moving ? vertical * dt : 0)) * Math.exp(-0.24 * dt);
-    this.velocity[2] = this.verticalQuiet > 0.18 ? 0 : clamp(next, 0.8);
-    this.position[2] = clamp(this.position[2] + dt * (previous + this.velocity[2]) / 2, 0.13);
+    return true;
   }
 }

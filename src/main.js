@@ -11,6 +11,7 @@ import {
 } from './physicsConfig.js';
 import { cupScreenToViewportNorm, updateCameraFromPhysics } from './cup3d.js';
 import { MilkFluidEngine } from './fluidEngine.js';
+import { CardTracker } from './cardTracker.js';
 import { PitcherController } from './pitcherControls.js';
 import { OverlayRenderer } from './overlayRenderer.js';
 import { CAMPAIGN_LEVELS, FREE_POUR_LEVEL } from './levels.js';
@@ -121,6 +122,96 @@ const pitcher = new PitcherController(cupStage, physics, {
   },
 });
 
+const cameraAim = document.getElementById('cameraAim');
+const reachValue = document.getElementById('reachValue');
+const cardSetup = document.getElementById('cardSetup');
+const cardPreview = document.getElementById('cardPreview');
+const cardConfirm = document.getElementById('cardConfirm');
+const cardMessage = document.getElementById('cardMessage');
+const cardVideo = document.getElementById('cardVideo');
+const tracker = new CardTracker(cardVideo);
+let trackingState = 'off';
+
+function stopCamera() {
+  if (trackingState === 'off') return;
+  tracker.stop();
+  trackingState = 'off';
+  cardSetup.hidden = cardVideo.hidden = true;
+  cardPreview.append(cardVideo);
+  pitcher.cameraPosition = null;
+  pitcher.calibrateGyro();
+  syncControlUI();
+}
+
+function setupCamera(state) {
+  trackingState = state;
+  pitcher.flow = 0;
+  cardSetup.hidden = false;
+  cardPreview.append(cardVideo);
+  cardConfirm.disabled = state !== 'ready';
+  cardConfirm.textContent = state === 'ready' ? 'Start camera' : 'Center & play';
+  cardMessage.textContent = state === 'ready' ? '' : 'Point at the card to resume.';
+}
+
+cameraAim.addEventListener('click', () => {
+  if (trackingState === 'off') setupCamera('ready');
+  else stopCamera();
+});
+document.getElementById('cardCancel').addEventListener('click', stopCamera);
+cardConfirm.addEventListener('click', async () => {
+  if (trackingState === 'align') {
+    if (!tracker.center()) return;
+    pitcher.calibrateGyro();
+    pitcher.cameraPosition = [0,0,0];
+    trackingState = 'live';
+    cardSetup.hidden = true;
+    gameView.append(cardVideo);
+    syncControlUI();
+    return;
+  }
+  if (trackingState !== 'ready') return;
+  trackingState = 'request';
+  cardConfirm.disabled = true;
+  cardVideo.hidden = false;
+  cardMessage.textContent = 'Waiting for the rear camera…';
+  try {
+    await tracker.start();
+    if (trackingState === 'request' && cardVideo.srcObject) setupCamera('align');
+  } catch (error) {
+    if (trackingState !== 'request') return;
+    tracker.stop();
+    cardVideo.hidden = true;
+    setupCamera('ready');
+    cardMessage.textContent = error.name === 'NotAllowedError'
+      ? 'Camera access was declined. Check Safari website permissions or cancel to use motion.'
+      : 'Rear camera unavailable. Open this page in Safari over HTTPS or cancel to use motion.';
+  }
+});
+window.addEventListener('pagehide', stopCamera);
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) stopCamera();
+});
+
+function updateCameraAim(now) {
+  if (trackingState === 'off') return true;
+  if (trackingState === 'ready' || trackingState === 'request') return false;
+  const position = tracker.read(pitcher.motion.pose,now);
+  if (trackingState === 'align') {
+    cardConfirm.disabled = !position;
+    const message = position ? 'Card found. Hold still at your starting height and tap Center & play.'
+      : 'Keep the whole card in view, away from other bright objects.';
+    if (cardMessage.textContent !== message) cardMessage.textContent = message;
+    return false;
+  }
+  if (!position) {
+    tracker.origin = null;
+    setupCamera('align');
+    return false;
+  }
+  pitcher.cameraPosition = position;
+  return true;
+}
+
 function resizeCanvases() {
   if (activeView !== 'game') return;
   const rect = cupStage.getBoundingClientRect();
@@ -156,6 +247,7 @@ function refreshWorldMap() {
 }
 
 function showWorldMap() {
+  stopCamera();
   activeView = 'map';
   pitcher.disableGyroMode();
   gyroModal.hidden = true;
@@ -193,6 +285,7 @@ function resetCup() {
   controlWhisper.classList.remove('faded');
   engine.reset();
   pitcher.resetPosition();
+  if (trackingState === 'live') tracker.center();
   syncControlUI();
 }
 
@@ -310,7 +403,9 @@ function syncControlUI() {
   modeIconEl.textContent = isGyro ? '📱' : '☝';
   btnCalibrate.hidden = !isGyro;
   heightControl.hidden = !phone && !isGyro;
-  heightMotion.hidden = !isGyro || !pitcher.hasAcceleration;
+  cameraAim.hidden = reachValue.hidden = !isGyro;
+  cameraAim.textContent = pitcher.cameraPosition ? 'Stop camera' : 'Camera aim';
+  heightMotion.hidden = !isGyro || (!pitcher.hasAcceleration && !pitcher.cameraPosition);
   heightMotion.setAttribute('aria-pressed', String(pitcher.manualHeight == null));
   heightMotion.textContent = pitcher.manualHeight == null ? 'Motion on' : 'Use motion';
   heightRange.value = pitcher.manualHeight ?? (isGyro ? pitcher.targetHeight : pitcher.baseHeightSetting);
@@ -318,7 +413,9 @@ function syncControlUI() {
     el.hidden = isGyro;
   }
   if (isGyro) {
-    controlWhisper.textContent = pitcher.hasAcceleration
+    controlWhisper.textContent = pitcher.cameraPosition
+      ? 'Move to aim · Lower for foam · Tilt forward to pour · Keep the card in view'
+      : pitcher.hasAcceleration
       ? 'Tilt forward to pour · Lower 7 cm or tap Foam · Tap Lift to cut · ⌖ to center'
       : 'Roll and twist to aim · Tilt forward to pour · Hold to dip · Drag for reach · ⌖ to center';
   } else if (phone) {
@@ -364,6 +461,7 @@ function showOverfillLossModal() {
   `;
 
   btnNextLevel.hidden = true;
+  stopCamera();
   scoreModal.hidden = false;
 }
 
@@ -418,6 +516,7 @@ function serveCup() {
     btnNextLevel.hidden = true;
   }
 
+  stopCamera();
   scoreModal.hidden = false;
 }
 
@@ -439,6 +538,7 @@ heightMotion.addEventListener('click', () => pitcher.resumeHeightMotion());
 btnMode.addEventListener('click', () => {
   if (pitcher.mode === 'gyro') {
     preferMotion = false;
+    stopCamera();
     pitcher.disableGyroMode();
   } else {
     gyroModalMsg.textContent = gyroInstructions;
@@ -459,7 +559,9 @@ btnCancelGyro.addEventListener('click', () => {
 });
 
 btnCalibrate.addEventListener('click', () => {
+  if (trackingState === 'live' && !tracker.center()) return;
   pitcher.calibrateGyro();
+  syncControlUI();
 });
 
 btnPhysics.addEventListener('click', () => {
@@ -508,7 +610,8 @@ btnResetPhysics.addEventListener('click', () => {
 window.addEventListener('keydown', (e) => {
   if (activeView !== 'game' || document.activeElement?.tagName === 'INPUT') return;
   if (e.code === 'Escape') {
-    if (!scoreModal.hidden) scoreModal.hidden = true;
+    if (!cardSetup.hidden) stopCamera();
+    else if (!scoreModal.hidden) scoreModal.hidden = true;
     else if (!physicsDrawer.hidden) {
       physicsDrawer.hidden = true;
       btnPhysics.classList.remove('active');
@@ -546,11 +649,22 @@ function frame(now) {
       requestAnimationFrame(frame);
       return;
     }
+    if (!updateCameraAim(now)) {
+      requestAnimationFrame(frame);
+      return;
+    }
     const pour = pitcher.update(dt, fillLevel);
 
     if (!heightControl.hidden) {
       if (pitcher.gyroActive && pitcher.manualHeight == null) {
         heightRange.value = pitcher.targetHeight;
+      }
+      if (pitcher.gyroActive) {
+        const source = pitcher.cameraPosition ? 'Camera' : pitcher.hasAcceleration ? 'Motion' : 'Tilt only';
+        const y = Math.round(pour.screenCy * 100);
+        const reach = Math.abs(y)<3 ? 'Center' : (y<0 ? 'Forward ' : 'Back ') + Math.abs(y) + '%';
+        const status = source + ' · ' + reach;
+        if (reachValue.value !== status) reachValue.value = status;
       }
       const state = pour.height < physics.floatHeightCutoff ? 'Foam' : 'High';
       const label = state + ' · ' + (heightNormToInches(pour.height) * 2.54).toFixed(1) + ' cm';
@@ -610,6 +724,9 @@ window.__cremaLab = {
     activeView,
     fillLevel,
     mode: pitcher.mode,
+    trackingState,
+    motionSamples: pitcher.motion.samples,
+    sensorSign: pitcher.motion.sign,
     x: pitcher.cx, y: pitcher.cy,
     height: pitcher.height,
     flow: pitcher.flow,
