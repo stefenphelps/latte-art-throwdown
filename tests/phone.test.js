@@ -98,3 +98,44 @@ test('active and idle spout views agree with raycast and rotated guides', () => 
   updateCameraFromPhysics(DEFAULT_PHYSICS);
   close(CUP_3D.fovScale, DEFAULT_PHYSICS.camZoom);
 });
+
+test('a real stop after an 8 cm dip stays low, then a lift returns high', () => {
+  for (const hz of [30, 60, 100]) {
+    for (const duration of [0.4, 0.8, 1.2, 1.6]) {
+      globalThis.window = new EventTarget();
+      const p = new PitcherController(new EventTarget(), DEFAULT_PHYSICS);
+      p.mode = 'gyro';
+      p.gyroActive = true;
+      p.motion.orient({beta:55, gamma:0},0);
+      p.motion.orient({beta:30, gamma:0},0);
+      let frame = 0;
+      function travel(distance) {
+        for (let i=0; i < (duration+0.6)*hz; i++) {
+          // Smooth rest-to-rest motion including the opposite braking impulse.
+          const t = i/hz;
+          const a = t < duration ? 2*Math.PI*distance/duration**2*Math.sin(2*Math.PI*t/duration) : 0;
+          p.motion.move({
+            timeStamp: frame++*1000/hz,
+            acceleration: {x:0,y:a/2,z:a*Math.sqrt(3)/2},
+          });
+          p.update(1/hz,0.6);
+        }
+      }
+      travel(-0.08);
+      assert.ok(p.height < DEFAULT_PHYSICS.floatHeightCutoff, [hz,duration,p.height].join(' '));
+      close(p.flow,20.5/27);
+      travel(0.08);
+      close(p.height,0.8,0.05);
+      p.setBaseHeight(0.06);
+      travel(0.08);
+      close(p.height,0.06);
+      p.setBaseHeight(0.84);
+      travel(-0.08);
+      close(p.height,0.84);
+      p.resumeHeightMotion();
+      travel(-0.08);
+      assert.ok(p.height < DEFAULT_PHYSICS.floatHeightCutoff);
+    }
+  }
+  delete globalThis.window;
+});

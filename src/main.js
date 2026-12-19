@@ -5,6 +5,7 @@ import {
   CAMERA_SLIDERS,
   DEFAULT_PHYSICS,
   INITIAL_FILL,
+  heightNormToInches,
   PHYSICS_PRESETS,
   PHYSICS_SLIDERS,
 } from './physicsConfig.js';
@@ -98,6 +99,10 @@ try {
 
 const phone = navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
 let preferMotion = phone && !new URLSearchParams(location.search).has('bench');
+const heightControl = document.getElementById('touchHeight');
+const heightRange = document.getElementById('heightRange');
+const heightValue = document.getElementById('heightValue');
+const heightMotion = document.getElementById('heightMotion');
 const gyroInstructions = gyroModalMsg.textContent;
 const overlay = new OverlayRenderer(overlayCanvas);
 const pitcher = new PitcherController(cupStage, physics, {
@@ -304,14 +309,17 @@ function syncControlUI() {
   btnMode.classList.toggle('active', isGyro);
   modeIconEl.textContent = isGyro ? '📱' : '☝';
   btnCalibrate.hidden = !isGyro;
-  document.getElementById('touchHeight').hidden = !phone || isGyro;
-  document.getElementById('heightRange').value = pitcher.baseHeightSetting;
+  heightControl.hidden = !phone && !isGyro;
+  heightMotion.hidden = !isGyro || !pitcher.hasAcceleration;
+  heightMotion.setAttribute('aria-pressed', String(pitcher.manualHeight == null));
+  heightMotion.textContent = pitcher.manualHeight == null ? 'Motion on' : 'Use motion';
+  heightRange.value = pitcher.manualHeight ?? (isGyro ? pitcher.targetHeight : pitcher.baseHeightSetting);
   for (const el of [cameraPresetRowEl, cameraSlidersEl, document.getElementById('cameraTitle')]) {
     el.hidden = isGyro;
   }
   if (isGyro) {
     controlWhisper.textContent = pitcher.hasAcceleration
-      ? 'Move to aim · Lower for foam · Tilt forward to pour · Roll or twist to adjust · ⌖ to center'
+      ? 'Tilt forward to pour · Lower 7 cm or tap Foam · Tap Lift to cut · ⌖ to center'
       : 'Roll and twist to aim · Tilt forward to pour · Hold to dip · Drag for reach · ⌖ to center';
   } else if (phone) {
     controlWhisper.textContent = 'Drag to pour · Lower the height for white foam';
@@ -423,7 +431,10 @@ btnGuide.addEventListener('click', () => {
   btnGuide.classList.toggle('active', showGuide);
 });
 
-document.getElementById('heightRange').addEventListener('input', (e) => pitcher.setBaseHeight(+e.target.value));
+heightRange.addEventListener('input', () => pitcher.setBaseHeight(+heightRange.value));
+document.getElementById('dipLow').addEventListener('click', () => pitcher.setBaseHeight(0.06));
+document.getElementById('liftHigh').addEventListener('click', () => pitcher.setBaseHeight(0.84));
+heightMotion.addEventListener('click', () => pitcher.resumeHeightMotion());
 
 btnMode.addEventListener('click', () => {
   if (pitcher.mode === 'gyro') {
@@ -536,6 +547,15 @@ function frame(now) {
       return;
     }
     const pour = pitcher.update(dt, fillLevel);
+
+    if (!heightControl.hidden) {
+      if (pitcher.gyroActive && pitcher.manualHeight == null) {
+        heightRange.value = pitcher.targetHeight;
+      }
+      const state = pour.height < physics.floatHeightCutoff ? 'Foam' : 'High';
+      const label = state + ' · ' + (heightNormToInches(pour.height) * 2.54).toFixed(1) + ' cm';
+      if (heightValue.value !== label) heightValue.value = label;
+    }
 
     const floatFactor = engine.computeFloatFactor(pour.height, pour.flow, fillLevel);
 

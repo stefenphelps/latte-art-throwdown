@@ -28,9 +28,24 @@ const orient = (beta, gamma = 0, alpha = 0) => {
 win.document.getElementById('btnFreePour').click();
 await wait(100);
 orient(52);
+let timeStamp = 0;
+function travel(distance) {
+  const beta = 52 * Math.PI/180;
+  for (let i = 0; i <= 96; i++) {
+    const a = i < 72 ? distance * 2*Math.PI/1.44 * Math.sin(i * 2*Math.PI/72) : 0;
+    const sample = new win.Event('devicemotion');
+    Object.defineProperty(sample, 'timeStamp', {value:timeStamp});
+    timeStamp += 1000/60;
+    sample.acceleration = {x:0,y:a*Math.sin(beta),z:a*Math.cos(beta)};
+    win.dispatchEvent(sample);
+  }
+}
+travel(0);
 await wait(300);
 output.value = JSON.stringify(lab.getState(),null,2);
 for (const [label, action] of Object.entries({
+  'Lower 8 cm': () => travel(-0.08),
+  'Raise 8 cm': () => travel(0.08),
   'Low pour': () => {
     orient(27);
     win.document.getElementById('cupStage').dispatchEvent(new win.PointerEvent('pointerdown'));

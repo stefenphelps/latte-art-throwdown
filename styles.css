@@ -882,6 +882,10 @@ input[type="range"]::-webkit-slider-thumb {
 }
 
 #touchHeight {
+  z-index: 20;
+  cursor: default;
+  touch-action: none;
+  font-variant-numeric: tabular-nums;
   position: absolute;
   left: 12px;
   bottom: max(86px, calc(env(safe-area-inset-bottom) + 72px));
@@ -902,4 +906,34 @@ input[type="range"]::-webkit-slider-thumb {
     text-align: center;
     border-radius: 16px;
   }
+}
+
+.height-options, .height-readout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+#touchHeight button {
+  background: rgba(255, 245, 225, 0.14);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  border-radius: 10px;
+  padding: 0 9px;
+  min-height: 40px;
+}
+#touchHeight button:active, #touchHeight button[aria-pressed="true"] {
+  color: var(--cream);
+  background: #805334;
+}
+#heightRange {
+  width: min(29vw, 130px);
+  height: 38px;
+  accent-color: var(--caramel-bright);
+}
+@media (max-height: 520px) {
+  #touchHeight { bottom: max(8px, env(safe-area-inset-bottom)); }
+  .control-whisper { display: none; }
 }

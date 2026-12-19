@@ -397,6 +397,7 @@ export const CAMPAIGN_LEVELS = [
   },
   {
     id: 'swan',
+    startAngle: Math.PI,
     number: 5,
     name: 'Graceful Swan',
     subtitle: 'Barista Master',
@@ -420,7 +421,12 @@ export const CAMPAIGN_LEVELS = [
       if (fill >= 0.54 && fill < 0.78) {
         ctx.strokeStyle = 'rgba(240, 178, 114, 0.68)';
         ctx.lineWidth = Math.max(1.8, r * 0.015);
-        drawArrow(ctx, 0.05 * r, 0.38 * r, -0.26 * r, -0.14 * r, r * 0.07);
+        if (fill < 0.68) {
+          // Start with a stationary wiggle before retreating up the wing.
+          drawArrow(ctx, -0.22 * r, 0.04 * r, 0.11 * r, 0.04 * r, r * 0.06);
+        } else {
+          drawArrow(ctx, -0.06 * r, 0.02 * r, -0.29 * r, -0.55 * r, r * 0.07);
+        }
       } else if (fill >= 0.78) {
         ctx.strokeStyle = 'rgba(240, 178, 114, 0.82)';
         ctx.lineWidth = Math.max(2, r * 0.017);
@@ -432,7 +438,8 @@ export const CAMPAIGN_LEVELS = [
     },
     getCoachTip(fill) {
       if (fill < 0.54) return 'Pour HIGH (> 2") center to build a smooth crema canvas.';
-      if (fill < 0.78) return 'Dip LOW and wiggle a feathered wing sweeping along the left side.';
+      if (fill < 0.68) return 'Dip LOW and wiggle in place for the base, then pause for a round body.';
+      if (fill < 0.78) return 'Draw back with smaller wiggles, then cut down the inside of the wing.';
       return 'Trace the S-neck up the right side, drop a tiny head, and flick the beak!';
     },
   },

@@ -14,8 +14,15 @@ export class PhoneMotion {
     this.velocity = [0, 0, 0];
     this.lastTime = null;
     this.quiet = 0;
+    this.verticalQuiet = 0;
     this.center = this.pose;
     this.pitch = this.roll = this.yaw = 0;
+  }
+
+  resetHeight() {
+    this.position[2] = 0;
+    this.velocity[2] = 0;
+    this.verticalQuiet = 0;
   }
 
   orient({alpha, beta, gamma}, angle) {
@@ -69,11 +76,22 @@ export class PhoneMotion {
     // Short relative strokes only. Stop integrating at rest and bound
     // excursions so sensor bias cannot accumulate unlimited drift.
     this.quiet = Math.hypot(x,y,z) < 0.18 ? this.quiet + dt : 0;
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 2; i++) {
       const input = Math.abs(accel[i]) < 0.14 ? 0 : clamp(accel[i], 8);
       const v = (this.velocity[i] + input * dt) * Math.exp(-1.8 * dt);
       this.velocity[i] = this.quiet > 0.09 ? 0 : clamp(v, 0.8);
       this.position[i] = clamp(this.position[i] + dt * this.velocity[i], 0.13);
     }
+
+    // A dip accelerates down, coasts, then brakes upward. Strong damping
+    // or a velocity reset at the midpoint makes braking undo the dip.
+    // Use a separate vertical deadband and coast through short zeroes.
+    const vertical = clamp(accel[2], 8);
+    const moving = Math.abs(vertical) > (this.velocity[2] ? 0.055 : 0.12);
+    this.verticalQuiet = moving ? 0 : this.verticalQuiet + dt;
+    const previous = this.velocity[2];
+    const next = (previous + (moving ? vertical * dt : 0)) * Math.exp(-0.24 * dt);
+    this.velocity[2] = this.verticalQuiet > 0.18 ? 0 : clamp(next, 0.8);
+    this.position[2] = clamp(this.position[2] + dt * (previous + this.velocity[2]) / 2, 0.13);
   }
 }

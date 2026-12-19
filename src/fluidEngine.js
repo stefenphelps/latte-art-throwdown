@@ -175,6 +175,9 @@ uniform float uFloatFactor;   // 0 = deep dive under crema, 1 = floats crisp whi
 uniform float uFlowAmount;    // dt-scaled flow intensity
 uniform float uFoamRichness;
 uniform float uFillLevel;
+uniform vec2 uSourcePoint;
+uniform float uDilution;
+uniform float uCore;
 uniform float uSubmergeScale; // 1.0 = stationary high pour (shrinks foam); ~0.12 = fast high cut (clean stem!)
 uniform float uCupRadius;
 
@@ -203,6 +206,18 @@ void main() {
   float crema = state.g;
   float milkBase = state.b;
   float thickness = state.a;
+
+  // The expanding surface includes entrained liquid beneath the foam.
+  // Dilute existing dye by local area growth before depositing new foam.
+  // For v = Q r / (r² + c²), div(v) = 2 Q c² / (r² + c²)².
+  if (uDilution > 0.0) {
+    vec2 d = vUv - uSourcePoint;
+    float c2 = uCore * uCore;
+    float denom = dot(d,d) + c2;
+    float retained = exp(-uDilution * 2.0 * c2 / (denom * denom));
+    foam *= retained;
+    thickness *= retained;
+  }
 
   // LOW POUR (floatFactor high): real steamed microfoam is 100% opaque white on contact!
   // Thin trickle flow narrows radius & eliminates push — it should NOT become faint transparent watercolor!
@@ -483,7 +498,7 @@ void main() {
   float width = 0.185;
   float envelope = exp(-dot(d,d) / (2.0*width*width));
   vec2 circulation = side * (across * along) - uJetDir * (across * across);
-  radial += circulation * (wall * uFlux * envelope * 232.0);
+  radial += circulation * (wall * uFlux * envelope * 338.0);
   fragColor = vec4(texture(uVelocity, vUv).xy + radial, 0.0, 1.0);
 }
 `;
@@ -874,7 +889,7 @@ vec3 latteColorFromState(vec4 s) {
 
   vec3 espressoCol = mix(darkRoast, richCrema, clamp(s.g, 0.0, 1.0));
   vec3 canvasCol = mix(espressoCol, goldenLatte, clamp(s.b * 0.92, 0.0, 0.85));
-  float foamCurve = smoothstep(0.15, 0.50, s.r);
+  float foamCurve = smoothstep(0.18, 0.665, s.r);
   float cremaBorder = smoothstep(0.02, 0.16, s.r) * (1.0 - smoothstep(0.16, 0.42, s.r));
   canvasCol = mix(canvasCol, darkRoast * 1.15 + richCrema * 0.35, cremaBorder * 0.28);
   vec3 foamCol = mix(warmCream, pureMicro, smoothstep(0.22, 0.68, s.r * 0.78 + s.a * 0.28));
@@ -1469,7 +1484,7 @@ void main() {
     canvasCol += microBubble;
 
     // Taut, razor-crisp microfoam edge so compressed concentric tulip wing ribbons stay vivid & legible!
-    float foamCurve = smoothstep(0.15, 0.50, foam);
+    float foamCurve = smoothstep(0.18, 0.665, foam);
     // Subtle rich amber-roast crema border tucked around white microfoam
     float cremaBorder = smoothstep(0.02, 0.16, foam) * (1.0 - smoothstep(0.16, 0.42, foam));
     canvasCol = mix(canvasCol, darkRoast * 1.15 + richCrema * 0.35, cremaBorder * 0.28);
@@ -2178,18 +2193,21 @@ export class MilkFluidEngine {
     }
 
     const push = Math.min(1, forwardPush * 10) * (1 - sheet) * floatFactor;
+    const offset = phy.pourRadius * (1.55 * sheet + 2.1 * push);
+    const sourceU = simU - headU * offset;
+    const sourceV = simV - headV * offset;
+    const core = phy.pourRadius * 1.12;
+    const flux = (sheet * 0.0208 + push * 0.008) * flowPush * floatFactor * phy.expansionPush * lateExpandScale;
+    const curl = sheet * Math.min(1, Math.max(0, (pour.flow - 0.68) / 0.11));
     let transport = this.velocity.read;
     if (isPouring && sheet + push > 0.001) {
       const p = this.progs.surface;
       gl.useProgram(p.program);
       gl.uniform1i(p.uniforms.uVelocity, transport.attach(0));
-      const offset = phy.pourRadius * (1.55 * sheet + 2.1 * push);
-      gl.uniform2f(p.uniforms.uSourcePoint, simU - headU * offset, simV - headV * offset);
-      // The return flow develops only during a sustained, heavy lateral sweep.
-      const curl = sheet * Math.min(1, Math.max(0, (pour.flow - 0.68) / 0.11));
+      gl.uniform2f(p.uniforms.uSourcePoint, sourceU, sourceV);
       gl.uniform2f(p.uniforms.uJetDir, headU * curl, headV * curl);
-      gl.uniform1f(p.uniforms.uCore, phy.pourRadius * 1.12);
-      gl.uniform1f(p.uniforms.uFlux, (sheet * 0.025 + push * 0.008) * flowPush * floatFactor * phy.expansionPush * lateExpandScale);
+      gl.uniform1f(p.uniforms.uCore, core);
+      gl.uniform1f(p.uniforms.uFlux, flux);
       gl.uniform1f(p.uniforms.uCupRadius, cupR);
       this._blit(this.surface);
       transport = this.surface;
@@ -2234,6 +2252,9 @@ export class MilkFluidEngine {
       const pDye = this.progs.splatDye;
       gl.useProgram(pDye.program);
       gl.uniform1i(pDye.uniforms.uDye, this.dye.read.attach(0));
+      gl.uniform2f(pDye.uniforms.uSourcePoint, sourceU, sourceV);
+      gl.uniform1f(pDye.uniforms.uCore, core * 0.62);
+      gl.uniform1f(pDye.uniforms.uDilution, flux * dt * sheet * 2.0);
       const dyeOffset = 0.012 * floatFactor * motionEngage * Math.pow(pour.flow, 1.25);
       gl.uniform2f(pDye.uniforms.uPoint, simU + headU * dyeOffset, simV + headV * dyeOffset);
       // True mass-conservation speed-thinning + flow-rate width scaling:
@@ -2241,7 +2262,11 @@ export class MilkFluidEngine {
       // - Stationary trickle = crisp tiny accent dot (~0.020 UV)
       // - Gliding trickle = vivid solid opaque hairline for Swan necks & Butterfly antennae (~0.013 UV)
       // - Rapid lateral Rosetta wiggle = crisp thin ~0.012 UV ribs leaving clean golden crema veins between leaves!
-      const flowR = (0.38 + 0.50 * Math.pow(pour.flow, 0.76)) * (1 - 0.13 * sheet + 0.65 * Math.max(0, 1 - pour.flow / 0.55));
+      // Lateral stretching thins the ribbon most where the returning flow
+      // is strongest. Preserve a wider trace for low-flow drawing strokes.
+      const stretch = 0.02 * sheet + 0.22 * curl * curl;
+      const trickle = 0.65 * Math.max(0, 1 - pour.flow / 0.55);
+      const flowR = (0.38 + 0.50 * Math.pow(pour.flow, 0.76)) * (1 - stretch + trickle);
       const speedThin = 1.0 / Math.sqrt(1.0 + moveSpeed * 1.95);
       const foamRadius =
         phy.pourRadius * flowR * (0.76 + 0.24 * floatFactor) * (1.0 - 0.40 * floatFactor * (1.0 - speedThin));

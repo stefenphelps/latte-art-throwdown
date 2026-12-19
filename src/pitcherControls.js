@@ -73,6 +73,7 @@ export class PitcherController {
     this.gyroActive = false;
     this.motion = new PhoneMotion();
     this._gyroSession = 0;
+    this.manualHeight = null;
     this.hasAcceleration = false;
     this._touchY = 0;
 
@@ -86,7 +87,7 @@ export class PitcherController {
 
     el.addEventListener('pointerdown', (e) => {
       // Ignore clicks on floating corner icon buttons
-      if (e.target && e.target.closest && e.target.closest('button, label, input, aside, .modal-card')) {
+      if (e.target && e.target.closest && e.target.closest('button, label, input, #touchHeight, aside, .modal-card')) {
         return;
       }
       if (this._activePointerId !== null && e.pointerType === 'touch') return;
@@ -128,7 +129,7 @@ export class PitcherController {
 
     el.addEventListener('pointermove', (e) => {
       if (this._activePointerId !== null && this._activePointerId !== e.pointerId) return;
-      if (e.target.closest?.('input, label')) return;
+      if (e.target.closest?.('input, label, #touchHeight')) return;
       if (this._isRotatingCup) {
         const raw = this._eventToRawCupCoords(e);
         const curAngle = Math.atan2(raw.cy, raw.cx);
@@ -316,7 +317,18 @@ export class PitcherController {
     }
   }
 
+  resumeHeightMotion() {
+    this.manualHeight = null;
+    this.motion.resetHeight();
+    this.onStateChange();
+  }
+
   setBaseHeight(val) {
+    if (this.gyroActive) {
+      this.manualHeight = Math.max(0, Math.min(1, val));
+      this.onStateChange();
+      return;
+    }
     this.baseHeightSetting = Math.max(0, Math.min(1, val));
     this._updateTargetHeight();
   }
@@ -372,6 +384,7 @@ export class PitcherController {
   }
 
   disableGyroMode() {
+    this.manualHeight = null;
     this._gyroSession++;
     clearTimeout(this._gyroTimeout);
     window.removeEventListener('deviceorientation', this._onDeviceOrientation, true);
@@ -386,6 +399,7 @@ export class PitcherController {
   }
 
   calibrateGyro() {
+    this.manualHeight = null;
     this.motion.reset();
     this._touchY = 0;
     this.targetCx = 0;
@@ -458,7 +472,9 @@ export class PitcherController {
       desiredFlow = this.locked ? 0 : Math.max(0, Math.min(1, tilt));
       this.targetCx = x * 9 + roll * this.physics.gyroRollSensitivity / 19;
       this.targetCy = y * 9 + yaw * this.physics.gyroCompassBlend / 14 + this._touchY;
-      this.targetHeight = this._pointerDown ? 0.06 : Math.max(0, Math.min(1, 0.8 + z * 8));
+      // About 7 cm down from neutral reaches the foam range.
+      const sensedHeight = Math.max(0, Math.min(1, 0.8 + z * 12));
+      this.targetHeight = this._pointerDown ? 0.06 : (this.manualHeight ?? sensedHeight);
       if (!this.isPouring && desiredFlow > 0.03) this.onFirstPour();
       this.isPouring = !this.locked && desiredFlow > 0.03;
     } else {
