@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Crema Lab — Latte Art</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app">
+
+    <!-- ==================== VIEW 1: CANDY-CRUSH CAFE WORLD MAP ==================== -->
+    <section id="mapView" class="map-view" aria-label="Latte Art World Map">
+      <header class="map-header">
+        <div class="brand-group">
+          <div class="brand-mark" aria-hidden="true">☕</div>
+          <div>
+            <h1 class="brand-title">Crema Lab</h1>
+            <span class="brand-sub">Earn 3★ to unlock the next pour</span>
+          </div>
+        </div>
+        <div class="map-header-right">
+          <div class="stars-pill" id="mapTotalStars">★ 0 / 25</div>
+          <button id="btnFreePour" class="pill-btn" title="Open Free Pour Sandbox">Free Pour</button>
+        </div>
+      </header>
+
+      <div id="worldMapScroll" class="world-map-scroll"></div>
+
+      <div id="mapToast" class="map-toast" hidden>Earn at least 3★ to unlock!</div>
+    </section>
+
+    <!-- ==================== VIEW 2: ZERO-UI PHOTOREALISTIC CAFE TABLETOP ==================== -->
+    <section id="gameView" class="game-view" hidden>
+      <!-- Full-Viewport 3D Café Tabletop, Raymarched Stoneware Mug & Fluid Canvas -->
+      <div class="immersive-stage" id="cupStage">
+        <canvas id="fluidCanvas"></canvas>
+        <canvas id="overlayCanvas"></canvas>
+
+        <!-- Barely-There Floating Corner Controls (fade into background during play) -->
+        <button id="btnBackMap" class="ghost-btn ghost-tl" title="Back to World Map (Esc)">←</button>
+
+        <div class="ghost-tr">
+          <button id="btnGuide" class="ghost-btn active" title="Toggle Pattern Guide (G)">◎</button>
+          <button id="btnMode" class="ghost-btn" title="Switch Touch / Phone Gyroscope"><span id="modeIcon">☝</span></button>
+          <button id="btnCalibrate" class="ghost-btn" title="Calibrate Phone Hold" hidden>⌖</button>
+          <button id="btnReset" class="ghost-btn" title="Fresh Espresso Shot (R)">↺</button>
+          <button id="btnPhysics" class="ghost-btn" title="Milk Physics Lab">⚙</button>
+        </div>
+
+        <!-- Subtle Controls Whisper (fades out completely once you start pouring!) -->
+        <div id="controlWhisper" class="control-whisper">
+          Hold click to pour · <strong>S/↓</strong> dip low for foam · <strong>W/↑</strong> lift high to dive &amp; cut · <strong>A/D</strong> wiggle
+        </div>
+
+        <!-- Subtle Serve Button (appears gently in bottom-right once milk has been poured) -->
+        <button id="btnServe" class="ghost-serve-btn" hidden title="Serve Latte (Enter)">Serve ✓</button>
+      </div>
+    </section>
+
+    <!-- Collapsible Camera & Milk Physics Lab Drawer (only visible when ⚙ clicked) -->
+    <aside id="physicsDrawer" class="physics-drawer" aria-label="Camera and Milk Physics Lab" hidden>
+      <div class="drawer-header">
+        <div>
+          <h2>Camera &amp; Milk Lab</h2>
+          <p>Dial in camera angle &amp; milk rheology live</p>
+        </div>
+        <button id="btnClosePhysics" class="close-btn" aria-label="Close Lab">✕</button>
+      </div>
+
+      <div class="drawer-scroll">
+        <div class="drawer-section-title">Camera Angle</div>
+        <div class="preset-row" id="cameraPresetRow"></div>
+        <div class="sliders-list" id="cameraSliders"></div>
+
+        <div class="drawer-section-title">Milk Physics</div>
+        <div class="preset-row" id="presetRow"></div>
+        <div class="sliders-list" id="physicsSliders"></div>
+      </div>
+
+      <div class="drawer-footer">
+        <button id="btnCopyConfig" class="secondary-btn">Copy JSON</button>
+        <button id="btnResetPhysics" class="secondary-btn">Reset</button>
+      </div>
+    </aside>
+
+    <!-- Gyro Permission Modal -->
+    <div id="gyroModal" class="modal-backdrop" hidden>
+      <div class="modal-card">
+        <h3>Gyroscope Pitcher Mode</h3>
+        <p id="gyroModalMsg">
+          Hold your phone like a barista's pitcher. Tilt forward to pour, roll/sweep to wiggle, and hold the screen to dip within 2" for white foam.
+        </p>
+        <div class="gyro-tips">
+          <div><strong>Tilt Forward</strong> → Pour speed (0–100%)</div>
+          <div><strong>Roll / Sweep</strong> → Left/Right wiggle</div>
+          <div><strong>Hold Screen</strong> → &lt; 2" Float foam · Release = High dive/cut</div>
+        </div>
+        <div class="modal-actions">
+          <button id="btnCancelGyro" class="secondary-btn">Stay Touch</button>
+          <button id="btnEnableGyro" class="serve-btn">Enable Gyro</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 5-Star Result / Overflow Loss Modal -->
+    <div id="scoreModal" class="modal-backdrop" hidden>
+      <div class="modal-card score-card">
+        <div class="score-level" id="scoreLevelName">1 · The Dot</div>
+        <div class="score-stars" id="scoreStars">★★★★★</div>
+        <div class="score-status" id="scoreStatus">Level Passed · Next Unlocked!</div>
+        <div class="score-total" id="scoreTotal">92%</div>
+        <p class="score-note" id="scoreNote">Silky microfoam with crisp contrast!</p>
+
+        <div class="score-preview-row">
+          <div class="preview-box">
+            <canvas id="scoreYoursCanvas" width="128" height="128"></canvas>
+            <span>Your Pour</span>
+          </div>
+          <div class="preview-box">
+            <canvas id="scoreTargetCanvas" width="128" height="128"></canvas>
+            <span>Target</span>
+          </div>
+        </div>
+
+        <div class="score-breakdown" id="scoreBreakdown"></div>
+
+        <div class="modal-actions score-actions">
+          <button id="btnModalMap" class="secondary-btn">Map</button>
+          <button id="btnRetryLevel" class="secondary-btn">Pour Again</button>
+          <button id="btnNextLevel" class="serve-btn">Next Level →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
