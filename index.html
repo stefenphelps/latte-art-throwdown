@@ -53,6 +53,14 @@
           <button id="btnPhysics" class="ghost-btn" title="Milk Physics Lab">⚙</button>
         </div>
 
+        <button id="btnCamera" class="ghost-btn" type="button" aria-label="Switch camera angle">
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+            <path d="M3 7h4l2-3h6l2 3h4a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z"/>
+            <circle cx="12" cy="13.5" r="4"/>
+          </svg>
+        </button>
+        <output id="cameraNotice" role="status" hidden></output>
+
         <!-- Subtle Controls Whisper (fades out completely once you start pouring!) -->
         <div id="controlWhisper" class="control-whisper">
           Hold click to pour · <strong>S/↓</strong> low · <strong>W/↑</strong> high · <strong>A/D</strong> wiggle · <strong>Scroll / 1-3</strong> flow · <strong>Q/E</strong> spin
@@ -75,9 +83,9 @@
           </div>
           <label id="touchFlow" hidden>Flow <input id="flowRange" type="range" min="0.18" max="1" step="0.01" value="0.76"></label>
           <div class="height-options">
-            <button id="dipLow" type="button">Foam</button>
-            <input id="heightRange" aria-label="Pitcher height" type="range" min="0" max="1" step="0.01" value="0.8">
-            <button id="liftHigh" type="button">Lift</button>
+            <button id="liftHigh" type="button">High</button>
+            <input id="heightRange" aria-label="Pitcher height" aria-orientation="vertical" type="range" min="0" max="1" step="0.01" value="0.8">
+            <button id="dipLow" type="button">Low</button>
           </div>
         </div>
 

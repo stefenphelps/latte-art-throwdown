@@ -73,6 +73,7 @@ export class PitcherController {
     // Tilt controls
     this.gyroSupported = typeof window !== 'undefined' && 'DeviceOrientationEvent' in window;
     this.gyroActive = false;
+    this.followTip = true;
     this.motion = new PhoneMotion();
     this._gyroSession = 0;
     this._drag = null;
@@ -208,14 +209,7 @@ export class PitcherController {
         return;
       }
       if (this._activePointerId !== null && e.pointerId !== this._activePointerId) return;
-      if (this._isRotatingCup) {
-        this._isRotatingCup = false;
-        this.el.classList.remove('is-rotating');
-      }
-      this._pointerDown = false;
-      this._activePointerId = null;
-      this._drag = null;
-
+      this._clearGesture();
       this.onStateChange();
     };
 
@@ -296,17 +290,21 @@ export class PitcherController {
         clearTimeout(this._gyroTimeout);
         this.gyroActive = true;
         this.mode = 'gyro';
-        this._touches.clear();
-        this._drag = null;
-        this._activePointerId = null;
-        this._isRotatingCup = false;
-        el.classList.remove('is-rotating');
+        this._clearGesture();
         this.targetHeight = this.baseHeightSetting;
-        this._pointerDown = false;
         this._wiggleX = 0;
         this.onStateChange();
       }
     };
+  }
+
+  _clearGesture() {
+    if (this._isRotatingCup) this.el.classList.remove('is-rotating');
+    this._isRotatingCup = false;
+    this._pointerDown = false;
+    this._activePointerId = null;
+    this._drag = null;
+    this._touches.clear();
   }
 
   _touchSpan() {
@@ -429,11 +427,9 @@ export class PitcherController {
     clearTimeout(this._gyroTimeout);
     window.removeEventListener('deviceorientation', this._onDeviceOrientation, true);
     this.gyroActive = false;
+    this.followTip = true;
     this.mode = 'pointer';
-    this._pointerDown = false;
-    this._drag = null;
-    this._touches.clear();
-    this._activePointerId = null;
+    this._clearGesture();
     this.flow = 0;
     this.targetHeight = this.baseHeightSetting;
     this.onStateChange();
@@ -442,11 +438,8 @@ export class PitcherController {
   calibrateGyro() {
     this.motion.reset();
     this.world?.reset();
-    this._pointerDown = false;
+    this._clearGesture();
     this.isPouring = false;
-    this._drag = null;
-    this._touches.clear();
-    this._activePointerId = null;
     this.targetCx = 0;
     this.targetCy = 0.04;
     this.flow = 0;
@@ -454,24 +447,14 @@ export class PitcherController {
 
   resetPosition() {
     this.calibrateGyro();
-    this._pointerDown = false;
-    this._activePointerId = null;
-    this._isRotatingCup = false;
-    this.el.classList.remove('is-rotating');
     this.locked = false;
-    this.cx = 0;
-    this.cy = 0.04;
-    this.prevCx = 0;
-    this.prevCy = 0.04;
-    this.targetCx = 0;
-    this.targetCy = 0.04;
+    this.cx = this.prevCx = this.targetCx;
+    this.cy = this.prevCy = this.targetCy;
     this._wiggleX = 0;
     this._targetWiggleX = 0;
     this.vx = 0;
     this.vy = 0;
-    this.flow = 0;
     this.streamAge = 0;
-    this.isPouring = false;
     this.desktopFlowSetting = 0.76;
     // Reset to realistic HIGH barista starting posture (~4.8") for fresh espresso shot
     this.baseHeightSetting = 0.80;
@@ -587,7 +570,7 @@ export class PitcherController {
     const [localHeadX, localHeadY] = toLocal(this.headingX, this.headingY);
 
     return {
-      tipView: this.gyroActive,
+      tipView: this.gyroActive && this.followTip,
       tracking: pose?.status,
       pitchDegrees: pose?.pitch,
       active: this.flow > 0.015,

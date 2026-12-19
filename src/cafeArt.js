@@ -1,8 +1,11 @@
+import { shops } from './shops.js';
+
 // Small original vector sprites shared by the casting screen and the trail.
+// IDs retain the original saved values across display name changes.
 export const baristas = [
-  {name:'Pip', skin:'#ffca98', hair:'#643a2a', shirt:'#ffbb46', apron:'#26776c', bg:'#ffe19a'},
-  {name:'Coco', skin:'#aa6041', hair:'#382332', shirt:'#f97561', apron:'#604179', bg:'#ffb7a4'},
-  {name:'Jun', skin:'#f0ac7b', hair:'#25283c', shirt:'#62c3b9', apron:'#355994', bg:'#a4e4d9'},
+  {id:'Pip', name:'Josh', skin:'#ffca98', hair:'#643a2a', shirt:'#ffbb46', apron:'#26776c', bg:'#ffe19a'},
+  {id:'Coco', name:'Darby', skin:'#aa6041', hair:'#382332', shirt:'#f97561', apron:'#604179', bg:'#ffb7a4'},
+  {id:'Jun', name:'Jenna', skin:'#f0ac7b', hair:'#25283c', shirt:'#62c3b9', apron:'#355994', bg:'#a4e4d9'},
 ];
 
 export function sprite(i) {
@@ -36,46 +39,20 @@ export function sprite(i) {
     </g></svg>`;
 }
 
-export const shops = [
-  ['Wawa','#c92935','#fff4dc','Wawa','wawa'],
-  ['Starbucks','#00754a','#ebdfb9','STARBUCKS','starbucks'],
-  ['Blind Tiger','#df521a','#fa9944','BLIND TIGER','tiger'],
-  ['PERC Coffee','#221a5b','#ff99cc','PERC','perc'],
-  ['Valor Coffee','#3e59a1','#d3e2f4','Valor','valor'],
-  ['Buddy Brew Coffee','#25231e','#ded8cd','BUDDY BREW','buddy'],
-  ['Mountaineer Coffee','#d34f34','#e7e4d1','Mountaineer','retro'],
-  ['Foxtail Coffee Co.','#61402f','#e8bb83','FOXTAIL','foxtail'],
-  ['Haggard Coffee Shop','#24202c','#44334c','HAGGARD','gothic'],
-  ['Onyx Coffee Lab','#282628','#eee9df','ONYX','onyx'],
-];
-
-// Bundled copies of the roasters' official web marks for offline play.
-export function logoFor(theme) {
-  if (theme === 'retro') return new URL('./brands/mountaineer.svg',import.meta.url).href;
-  return ['perc','valor','buddy','foxtail'].includes(theme) ? new URL('./brands/'+theme+'.png',import.meta.url).href : null;
-}
-
 export function shop(i) {
-  const [,accent,wall,sign,theme] = shops[i];
-  const logo = logoFor(theme);
+  const {accent, wall, sign, theme, logo} = shops[i];
   const isPerc = theme === 'perc';
   if (theme === 'retro') return mountaineer(logo);
   if (theme === 'gothic') return haggard();
-  const roof = [
-    '<path fill="#f29b49" d="M20 36H155V46H20Z"/><path fill="#945d45" d="M29 30V17H46V30M128 32V14H136V32"/>',
-    '<path fill="#4d6459" d="M24 38L35 19H135L148 38Z"/><circle fill="#f9e8c7" cx="86" cy="22" r="16"/><path fill="#257563" stroke="none" d="M86 10L89 18L99 19L91 25L94 34L86 28L78 34L81 25L73 19L83 18Z"/>',
-    '<path fill="#ed7928" d="M18 38L43 8L55 17Q86 5 118 17L132 8L154 38Z"/><path fill="#25211d" d="M55 17L74 22L59 26ZM117 17L99 22L113 26ZM76 13L85 26L94 13Z"/>',
-    null,
-    null,
-    null,
-    null,
-    null,
-    null,
-    '<path fill="#f7f1e3" d="M19 38V27L85 6L153 27V38Z"/><path fill="#c29c51" d="M74 23L85 12L96 23L85 34Z"/>'
-  ];
+  const roof = {
+    wawa: '<path fill="#f29b49" d="M20 36H155V46H20Z"/><path fill="#945d45" d="M29 30V17H46V30M128 32V14H136V32"/>',
+    starbucks: '<path fill="#4d6459" d="M24 38L35 19H135L148 38Z"/><circle fill="#f9e8c7" cx="86" cy="22" r="16"/><path fill="#257563" stroke="none" d="M86 10L89 18L99 19L91 25L94 34L86 28L78 34L81 25L73 19L83 18Z"/>',
+    tiger: '<path fill="#ed7928" d="M18 38L43 8L55 17Q86 5 118 17L132 8L154 38Z"/><path fill="#25211d" d="M55 17L74 22L59 26ZM117 17L99 22L113 26ZM76 13L85 26L94 13Z"/>',
+    onyx: '<path fill="#f7f1e3" d="M19 38V27L85 6L153 27V38Z"/><path fill="#c29c51" d="M74 23L85 12L96 23L85 34Z"/>',
+  };
   return `<svg class="shop" viewBox="0 0 174 118" stroke="#463344" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">
     <ellipse fill="#62493440" stroke="none" cx="88" cy="106" rx="84" ry="10"/>
-    <rect x="24" y="37" width="124" height="66" fill="${wall}" rx="3"/>${roof[i] ?? ""}
+    <rect x="24" y="37" width="124" height="66" fill="${wall}" rx="3"/>${roof[theme] ?? ""}
     <g fill="#41626c"><path d="M35 64H68V91H35ZM103 64H137V91H103ZM75 64H96V103H75Z"/></g>
     <path stroke="#92d7d2" stroke-width="4" d="M42 79l8-9M52 82l10-12M111 80l9-10m0 12l10-12"/>
     <path stroke="#ffd482" d="M81 84v5"/>
@@ -87,7 +64,7 @@ export function shop(i) {
       </g>` :
       `<rect x="19" y="35" width="134" height="22" rx="4" fill="${accent}"/>
       <text x="86" y="51" text-anchor="middle" stroke="none" font-family="Verdana,sans-serif" font-weight="900" font-size="14" letter-spacing="2" fill="#fff6d9">${sign}</text>`}
-    ${i===0 ? '<path fill="#b87c49" d="M32 91H68V96H32Z"/><path fill="#dd5543" d="M9 105V72Q9 64 18 64H25Q32 64 32 72V105Z"/><path fill="#fff1cc" d="M14 71H27V83H14Z"/><path fill="none" d="M32 78Q39 75 39 89T46 86"/>' :
+    ${theme==='wawa' ? '<path fill="#b87c49" d="M32 91H68V96H32Z"/><path fill="#dd5543" d="M9 105V72Q9 64 18 64H25Q32 64 32 72V105Z"/><path fill="#fff1cc" d="M14 71H27V83H14Z"/><path fill="none" d="M32 78Q39 75 39 89T46 86"/>' :
       Array.from({length:10},(_,j)=>`<path fill="${j%2?accent:'#fff2ce'}" d="M${21+j*13} 56h13v5q-6 10-13 0Z"/>`).join('')}
     <path fill="#579263" d="M131 102Q124 92 137 91Q135 77 147 82Q156 78 158 91Q171 90 164 102Z"/>
     <path fill="#fff4dc" d="M57 103H111V108H57Z"/></svg>`;

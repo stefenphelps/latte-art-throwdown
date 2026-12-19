@@ -1,4 +1,5 @@
-import {baristas, sprite, shops, shop, landscape} from './cafeArt.js';
+import { shops } from './shops.js';
+import {baristas, sprite, shop, landscape} from './cafeArt.js';
 import {sound} from './sound.js';
 // Café trail and persistent 5-star progression
 // Progression rule: earn >= 3 of 5 stars on Level N to unlock Level N+1!
@@ -93,7 +94,7 @@ export function setupCasting(refresh) {
   const map = document.getElementById('mapView');
   let saved;
   try { saved = localStorage.getItem('crema.barista'); } catch {}
-  const index = baristas.findIndex(b=>b.name===saved);
+  const index = baristas.findIndex(b=>b.id===saved);
   if (index >= 0) selected = index;
   change.innerHTML = sprite(selected);
   casting.innerHTML = landscape() + `<div class="roster">
@@ -114,7 +115,7 @@ export function setupCasting(refresh) {
   change.onclick = show;
   options.forEach((option,i)=>option.onclick = () => {
     selected = i;
-    try { localStorage.setItem('crema.barista',baristas[i].name); } catch {}
+    try { localStorage.setItem('crema.barista',baristas[i].id); } catch {}
     sound('pick');
     change.innerHTML = sprite(i);
     casting.hidden = true;
@@ -165,9 +166,9 @@ export function renderWorldMap({ containerEl, totalStarsEl, progress, onSelectLe
     node.className = 'map-node'+(open?'':' is-locked')+(i===frontier?' is-current':'');
     node.style.cssText = `left:${x}%;top:${y}px`;
     node.dataset.levelId = level.id;
-    node.setAttribute('aria-label',`Level ${i+1}, ${level.name}, ${shops[i][0]}, ${open?stars+' stars':'locked'}`);
+    node.setAttribute('aria-label',`Level ${i+1}, ${level.name}, ${shops[i].name}, ${open?stars+' stars':'locked'}`);
     node.innerHTML = `${shop(i)}
-      <span class="shop-title">${shops[i][0]}</span>
+      <span class="shop-title">${shops[i].name}</span>
       <span class="shop-label"><canvas width="88" height="88"></canvas>
         <b>${i+1} · ${level.name}</b>
         <span class="rating">${'★'.repeat(stars)}<span>${'★'.repeat(5-stars)}</span></span>

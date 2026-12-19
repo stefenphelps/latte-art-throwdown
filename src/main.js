@@ -9,6 +9,7 @@ import {
   PHYSICS_PRESETS,
   PHYSICS_SLIDERS,
 } from './physicsConfig.js';
+import { createCameraControls, currentPreset } from './cameraControls.js';
 import { cupScreenToViewportNorm, updateCameraFromPhysics } from './cup3d.js';
 import { MilkFluidEngine } from './fluidEngine.js';
 import { PitcherController } from './pitcherControls.js';
@@ -22,14 +23,13 @@ import {
 } from './scoring.js';
 import { setupSound, setAmbience, pourSound, sound } from './sound.js';
 import { paintCounter } from './counter.js';
-import { shops, logoFor } from './cafeArt.js';
+import { shopFor } from './shops.js';
 import { ProgressionStore, setupCasting, renderWorldMap, baristaSprite } from './worldMap.js';
 
 const physics = { ...DEFAULT_PHYSICS };
 const progress = new ProgressionStore();
 
 let activePresetKey = 'silky';
-let activeCameraPresetId = 'youtube';
 let activeView = 'map'; // 'map' | 'game'
 let currentLevel = CAMPAIGN_LEVELS[0];
 let fillLevel = INITIAL_FILL;
@@ -130,6 +130,8 @@ const pitcher = new PitcherController(cupStage, physics, {
   },
 });
 
+const camera = createCameraControls({ gameView, physics, pitcher, onChange: syncPhysicsSlidersUI });
+
 function resizeCanvases() {
   if (activeView !== 'game') return;
   const rect = cupStage.getBoundingClientRect();
@@ -193,7 +195,8 @@ if (ar) {
   };
 }
 
-function showWorldMap() {
+function leaveLevel() {
+  camera.reset();
   pourSound(0);
   setAmbience(null);
   mapView.inert = !document.getElementById('casting').hidden;
@@ -206,16 +209,20 @@ function showWorldMap() {
   btnPhysics.classList.remove('active');
   gameView.hidden = true;
   mapView.hidden = false;
+}
+
+function showWorldMap() {
+  leaveLevel();
   refreshWorldMap();
 }
 
 function previewLevel(level) {
-  preview.dataset.theme = shops[level.number-1][4] ?? '';
-  const logo = logoFor(preview.dataset.theme);
+  const {theme, name, logo} = shopFor(level);
+  preview.dataset.theme = theme;
   const mark = document.getElementById('previewLogo');
   mark.hidden = !logo;
   if (logo) mark.src = logo;
-  document.getElementById('previewShop').textContent = level.number + ' · ' + shops[level.number-1][0];
+  document.getElementById('previewShop').textContent = level.number + ' · ' + name;
   document.getElementById('previewTitle').textContent = level.name;
   document.getElementById('previewHint').textContent = level.hint;
   previewArt.setAttribute('aria-label', level.name + ' target');
@@ -235,18 +242,14 @@ function openLevel(level) {
   sound('enter');
   setAmbience(level.id);
   currentLevel = level;
-  const [cafe, color, , , theme = ''] = shops[level.number-1] ?? ['Crema Lab','#236658'];
+  const shop = shopFor(level);
+  const {name: cafe, theme, logo} = shop;
   gameView.dataset.theme = theme;
   engine.shopTheme = theme;
   const rgb = hex => hex.slice(1).match(/../g).map(channel => parseInt(channel,16)/255);
-  engine.shopColor = rgb(color);
-  const enamel = {
-    wawa:'#c92935', starbucks:'#00754a', tiger:'#fd661b', perc:'#ff99cc',
-    valor:'#3e59a1', buddy:'#919da9', retro:'#17495f', foxtail:'#e8bb83', onyx:'#af8e38',
-  };
-  engine.pitcherColor = rgb(enamel[theme] ?? '#000000');
+  engine.shopColor = rgb(shop.accent);
+  engine.pitcherColor = rgb(shop.enamel);
   const mark = document.getElementById('previewLogo');
-  const logo = logoFor(theme);
   const badgeLogo = document.getElementById('cafeLogo');
   badgeLogo.hidden = !logo;
   if (logo) {
@@ -255,13 +258,13 @@ function openLevel(level) {
   }
   const paint = () => {
     if (currentLevel !== level || activeView !== 'game') return;
-    const counter = paintCounter(level,logo && mark.naturalWidth ? mark : null);
+    const counter = paintCounter(shop,logo && mark.naturalWidth ? mark : null);
     try {
       engine.setCounter(counter);
     } catch (error) {
       // Some file-based web views disallow canvas uploads containing images.
       if (error.name !== 'SecurityError') throw error;
-      engine.setCounter(paintCounter(level, null));
+      engine.setCounter(paintCounter(shop, null));
     }
   };
   document.getElementById('pourBarista').innerHTML = baristaSprite();
@@ -274,14 +277,16 @@ function openLevel(level) {
   mapView.hidden = true;
   gameView.hidden = false;
   resetCup();
+  if (level.scored && !phone && !ar) camera.startIntro();
   if (preferMotion && !pitcher.gyroActive) {
     if (ar) startWorld();
     else void pitcher.enableGyroMode();
   }
-  requestAnimationFrame(resizeCanvases);
+  resizeCanvases();
 }
 
 function resetCup() {
+  camera.finishIntro();
   if (overflowModalTimer) {
     clearTimeout(overflowModalTimer);
     overflowModalTimer = null;
@@ -327,7 +332,6 @@ function appendSliderGroup(targetEl, defs, isCamera) {
       physics[def.key] = v;
       valEl.textContent = formatVal(v, def.step, isCamera && def.key.includes('Deg'));
       if (isCamera) {
-        activeCameraPresetId = '';
         updateCameraFromPhysics(physics);
       } else {
         activePresetKey = '';
@@ -350,17 +354,10 @@ function buildPhysicsLab() {
   cameraPresetRowEl.innerHTML = '';
   for (const cp of CAMERA_PRESETS) {
     const chip = document.createElement('button');
-    chip.className = `preset-chip${cp.id === activeCameraPresetId ? ' active' : ''}`;
+    chip.className = `preset-chip${cp === currentPreset(physics) ? ' active' : ''}`;
     chip.textContent = cp.label;
     chip.dataset.camId = cp.id;
-    chip.addEventListener('click', () => {
-      activeCameraPresetId = cp.id;
-      physics.camElevationDeg = cp.elev;
-      physics.camAzimuthDeg = cp.azim;
-      physics.camZoom = cp.zoom;
-      updateCameraFromPhysics(physics);
-      syncPhysicsSlidersUI();
-    });
+    chip.addEventListener('click', () => camera.select(cp));
     cameraPresetRowEl.appendChild(chip);
   }
   appendSliderGroup(cameraSlidersEl, CAMERA_SLIDERS, true);
@@ -390,11 +387,13 @@ function formatVal(v, step, isDeg = false) {
 }
 
 function syncPresetChips() {
+  camera.syncButton();
   for (const chip of presetRowEl.querySelectorAll('.preset-chip')) {
     chip.classList.toggle('active', chip.dataset.key === activePresetKey);
   }
+  const selected = currentPreset(physics);
   for (const chip of cameraPresetRowEl.querySelectorAll('.preset-chip')) {
-    chip.classList.toggle('active', chip.dataset.camId === activeCameraPresetId);
+    chip.classList.toggle('active', chip.dataset.camId === selected?.id);
   }
 }
 
@@ -407,10 +406,12 @@ function syncPhysicsSlidersUI() {
 }
 
 function syncControlUI() {
+  camera.syncButton();
   const isGyro = pitcher.mode === 'gyro';
   btnMode.classList.toggle('active', isGyro);
   trackingInfo.hidden = !pitcher.world;
   heightControl.querySelector('.height-options').hidden = !!pitcher.world;
+  heightValue.hidden = !pitcher.world;
   modeIconEl.textContent = pitcher.world ? 'AR' : isGyro ? '📱' : '☝';
   btnCalibrate.hidden = !isGyro;
   heightControl.hidden = !phone && !isGyro;
@@ -631,16 +632,8 @@ btnRetryLevel.addEventListener('click', resetCup);
 btnNextLevel.addEventListener('click', () => {
   const nextLvl = getNextCampaignLevel();
   if (!nextLvl) return showWorldMap();
-  // Start a fresh tracking session only after the next preview is dismissed.
-  stopMotion();
-  pourSound(0);
-  setAmbience(null);
-  activeView = 'map';
-  scoreModal.hidden = true;
-  gameView.hidden = true;
-  mapView.hidden = false;
+  leaveLevel();
   mapView.inert = true;
-  document.body.classList.remove('playing');
   refreshWorldMap({
     from: CAMPAIGN_LEVELS.indexOf(currentLevel),
     to: CAMPAIGN_LEVELS.indexOf(nextLvl),
@@ -667,7 +660,6 @@ btnCopyConfig.addEventListener('click', async () => {
 
 btnResetPhysics.addEventListener('click', () => {
   activePresetKey = 'silky';
-  activeCameraPresetId = 'youtube';
   Object.assign(physics, DEFAULT_PHYSICS);
   updateCameraFromPhysics(physics);
   syncPhysicsSlidersUI();
@@ -686,14 +678,9 @@ window.addEventListener('keydown', (e) => {
     }
   } else if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) {
     resetCup();
-  } else if (e.code === 'BracketLeft') {
-    physics.camElevationDeg = Math.max(18, physics.camElevationDeg - 4);
-    activeCameraPresetId = '';
-    updateCameraFromPhysics(physics);
-    syncPhysicsSlidersUI();
-  } else if (e.code === 'BracketRight') {
-    physics.camElevationDeg = Math.min(76, physics.camElevationDeg + 4);
-    activeCameraPresetId = '';
+  } else if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
+    const delta = e.code === 'BracketLeft' ? -4 : 4;
+    physics.camElevationDeg = Math.min(76, Math.max(18, physics.camElevationDeg + delta));
     updateCameraFromPhysics(physics);
     syncPhysicsSlidersUI();
   } else if (e.code === 'Enter' && scoreModal.hidden && currentLevel.scored && fillLevel > 0.45) {
@@ -713,6 +700,7 @@ function frame(now) {
       requestAnimationFrame(frame);
       return;
     }
+    camera.advanceIntro(now);
     const pour = pitcher.update(dt, fillLevel);
     pourSound(pour.active && !document.hidden && scoreModal.hidden ? pour.flow : 0,pour.height);
 
@@ -728,9 +716,10 @@ function frame(now) {
       }
       const rate = Math.round(pour.flow * 100) + '% flow';
       if (flowValue.value !== rate) flowValue.value = rate;
-      const state = pour.height < physics.floatHeightCutoff ? 'Foam' : 'High';
-      const label = state + ' · ' + (heightNormToInches(pour.height) * 2.54).toFixed(1) + ' cm';
-      if (heightValue.value !== label) heightValue.value = label;
+      if (pitcher.world) {
+        const label = (heightNormToInches(pour.height) * 2.54).toFixed(1) + ' cm';
+        if (heightValue.value !== label) heightValue.value = label;
+      }
     }
 
     const floatFactor = engine.computeFloatFactor(pour.height, pour.flow, fillLevel);
@@ -802,10 +791,12 @@ window.__cremaLab = {
   setHeight: (v) => pitcher.setBaseHeight(v),
   setCupAngle: (deg) => pitcher.setCupAngleDeg(deg),
   setCamera: (elev, azim, zoom) => {
+    camera.finishIntro();
     physics.camElevationDeg = elev;
     physics.camAzimuthDeg = azim;
     if (zoom != null) physics.camZoom = zoom;
     updateCameraFromPhysics(physics);
+    syncPhysicsSlidersUI();
   },
   reset: () => {
     resetCup();
@@ -814,25 +805,15 @@ window.__cremaLab = {
   },
   openFreePour: () => openLevel(FREE_POUR_LEVEL),
   snapshotOverhead: () => {
-    const prevE = physics.camElevationDeg;
-    const prevA = physics.camAzimuthDeg;
-    const prevZ = physics.camZoom;
-    physics.camElevationDeg = 72;
-    physics.camAzimuthDeg = 0;
-    physics.camZoom = 2.08;
-    updateCameraFromPhysics(physics);
+    updateCameraFromPhysics({camElevationDeg:72, camAzimuthDeg:0, camZoom:2.08});
     engine.render(
       { active: false, cx: 0, cy: 0, screenCx: 0, screenCy: 0, flow: 0, height: 0.8 },
       fillLevel,
       pitcher.cupAngle,
       spillAmount
     );
-    const url = fluidCanvas.toDataURL('image/png');
-    physics.camElevationDeg = prevE;
-    physics.camAzimuthDeg = prevA;
-    physics.camZoom = prevZ;
     updateCameraFromPhysics(physics);
-    return url;
+    return fluidCanvas.toDataURL('image/png');
   },
 };
 

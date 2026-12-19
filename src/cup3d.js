@@ -52,18 +52,20 @@ export const CAM_BASIS = {
 /**
  * Recompute 3D camera position & basis vectors from live physics/camera settings
  */
-export function updateCameraFromPhysics(physics) {
+export function updateCameraFromPhysics(physics, intro = 0) {
   const elevDeg = Math.max(18, Math.min(78, physics.camElevationDeg ?? 48));
   const azimDeg = Math.max(-55, Math.min(55, physics.camAzimuthDeg ?? -32));
   const zoom = Math.max(1.25, Math.min(2.35, physics.camZoom ?? 1.54));
 
-  const elev = (elevDeg * Math.PI) / 180;
-  const azim = (azimDeg * Math.PI) / 180;
-  const dist = CUP_3D.camDistance;
+  // The opening shot glides in from a wider side view, then rises over
+  // the cup. At zero the selected camera preset is restored exactly.
+  const elev = ((elevDeg + (26 - elevDeg) * intro) * Math.PI) / 180;
+  const azim = ((azimDeg + (-7 - azimDeg) * intro) * Math.PI) / 180;
+  const dist = CUP_3D.camDistance + 6.25 * intro;
 
   // Center on the mug, shifted slightly toward the bottom pitcher so both mug & pitcher frame cleanly!
-  const targetZ = 0.44 + (1 - Math.sin(elev)) * 0.12;
-  CUP_3D.camTarget = [0.0, -0.22, targetZ];
+  const targetZ = 0.44 + (1 - Math.sin(elev)) * 0.12 + 0.10 * intro;
+  CUP_3D.camTarget = [0.74 * intro, -0.22 + 1.58 * intro, targetZ];
 
   const horiz = dist * Math.cos(elev);
   CUP_3D.camPos = [
@@ -71,7 +73,7 @@ export function updateCameraFromPhysics(physics) {
     CUP_3D.camTarget[1] - horiz * Math.cos(azim),
     CUP_3D.camTarget[2] + dist * Math.sin(elev),
   ];
-  CUP_3D.fovScale = zoom;
+  CUP_3D.fovScale = zoom + (1.69 - zoom) * intro;
 
   const f = normalize3([
     CUP_3D.camTarget[0] - CUP_3D.camPos[0],

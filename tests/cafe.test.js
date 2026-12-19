@@ -4,8 +4,9 @@ import { streamWidth } from '../src/fluidEngine.js';
 import { PitcherController } from '../src/pitcherControls.js';
 import { DEFAULT_PHYSICS } from '../src/physicsConfig.js';
 import { ProgressionStore } from '../src/worldMap.js';
-import { CAMPAIGN_LEVELS } from '../src/levels.js';
-import { shops, baristas, sprite } from '../src/cafeArt.js';
+import { CAMPAIGN_LEVELS, FREE_POUR_LEVEL } from '../src/levels.js';
+import { shops, shopFor } from '../src/shops.js';
+import { baristas, sprite, shop } from '../src/cafeArt.js';
 
 test('milk starts fine and thickens with time and flow', () => {
   const width = (flow,streamAge) => streamWidth({flow,streamAge});
@@ -50,4 +51,23 @@ test('each café unlocks at three stars and all characters have distinct artwork
     progress.recordStars(id,3);
   });
   assert.equal(progress.getTotalStars(),30);
+});
+
+test('existing barista selections retain their characters after the rename', () => {
+  assert.deepEqual(baristas.map(({id,name}) => [id,name]), [
+    ['Pip','Josh'], ['Coco','Darby'], ['Jun','Jenna'],
+  ]);
+});
+
+test('the map and pour scene use the same shop for every level', () => {
+  assert.equal(shopFor(FREE_POUR_LEVEL).theme, 'lab');
+  assert.equal(new Set(shops.map(s => s.theme)).size, CAMPAIGN_LEVELS.length);
+  CAMPAIGN_LEVELS.forEach((level, index) => {
+    const cafe = shopFor(level);
+    assert.equal(cafe, shops[index]);
+    assert.doesNotMatch(shop(index), /undefined|null/);
+    for (const key of ['accent', 'wall', 'enamel', 'bag', 'ink']) {
+      assert.match(cafe[key], /^#[0-9a-f]{6}$/i);
+    }
+  });
 });

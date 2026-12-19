@@ -1,21 +1,4 @@
-import { shops } from './cafeArt.js';
 import { paintWall } from './cafeWall.js';
-
-// The table is painted once per visit. Its coordinates are in hundredths
-// of a world unit, so the bag and café souvenirs stay put as the view moves.
-const scenes = {
-  lab:       ['#daa878','#226a60','#fff4d9','HOUSE BLEND','star'],
-  wawa:      ['#e7d6b7','#bb252d','#ffcb45','FRESH BREW','gas'],
-  starbucks: ['#b99166','#174737','#e8ce92','PIKE PLACE','star'],
-  tiger:     ['#85513a','#272227','#fd661b','YBOR CITY','tiger'],
-  perc:      ['#ffa9d1','#221a5b','#ff99cc','SAVANNAH','bolt'],
-  valor:     ['#cedbf2','#fffdf3','#3e59a1','ALPHARETTA','wave'],
-  buddy:     ['#d2c4ab','#f6f3eb','#25231e','TAMPA','paw'],
-  retro:     [null,'#e7e4d1','#892617','BROOKSVILLE • 194 FT','peaks'],
-  foxtail:   ['#ab7551','#f6e5c7','#39251f','WINTER PARK','tail'],
-  gothic:    [null,'#15131b','#eadac2','COFFEE & ODDITIES','skull'],
-  onyx:      ['#e9e7de','#272425','#dcb96e','ROGERS HQ','gem'],
-};
 
 function motif(ctx, symbol, color) {
   ctx.save();
@@ -60,9 +43,9 @@ function motif(ctx, symbol, color) {
   ctx.restore();
 }
 
-export function paintCounter(level, mark) {
-  const [, accent, , sign, theme] = shops[level.number-1] ?? ['Crema Lab','#236658',null,'CREMA LAB','lab'];
-  const [surface,bag,ink,origin,symbol] = scenes[theme];
+// Counter artwork is painted once per visit in hundredths of a world unit.
+export function paintCounter(shop, mark) {
+  const {accent, sign, theme, surface, bag, ink, origin, symbol} = shop;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 1024;
   const ctx = canvas.getContext('2d');

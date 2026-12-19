@@ -155,3 +155,36 @@ test('pinch changes height independently and either finger can resume aim', () =
     delete globalThis.window;
   }
 });
+
+test('the café intro returns to the selected camera without changing its settings', () => {
+  const preset = {camElevationDeg:68,camAzimuthDeg:-16,camZoom:1.46};
+  updateCameraFromPhysics(preset);
+  const initial = structuredClone(CUP_3D);
+  updateCameraFromPhysics(preset,1);
+  assert.ok(Math.hypot(...CUP_3D.camPos) > Math.hypot(...initial.camPos));
+  updateCameraFromPhysics(preset,0);
+  assert.deepEqual(CUP_3D, initial);
+  updateCameraFromPhysics(DEFAULT_PHYSICS);
+});
+
+test('switching out of tip view keeps tilt, height and aim active', () => {
+  globalThis.window = new EventTarget();
+  try {
+    const pitcher = new PitcherController(new EventTarget(),DEFAULT_PHYSICS);
+    pitcher.gyroActive = true;
+    pitcher.mode = 'gyro';
+    pitcher.motion.orient({beta:50,gamma:0});
+    pitcher.motion.orient({beta:30,gamma:0});
+    pitcher.setBaseHeight(0.25);
+    pitcher.targetCx = 0.3;
+    for (let i=0;i<90;i++) pitcher.update(1/60,0.5);
+    const tip = pitcher.update(1/60,0.5);
+    assert.ok(tip.active && tip.tipView);
+    pitcher.followTip = false;
+    const wide = pitcher.update(1/60,0.5);
+    assert.equal(wide.tipView,false);
+    for (const key of ['flow','height','screenCx','screenCy']) close(tip[key],wide[key]);
+  } finally {
+    delete globalThis.window;
+  }
+});
