@@ -1,0 +1,230 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 56;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A00000000000000000000012 /* LatteArtThrowdown.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000008 /* LatteArtThrowdown.swift */; };
+		A00000000000000000000013 /* ../index.html in Resources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000009 /* ../index.html */; };
+		A00000000000000000000014 /* ../styles.css in Resources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000A /* ../styles.css */; };
+		A00000000000000000000015 /* ../src in Resources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000000B /* ../src */; };
+		A00000000000000000000017 /* DualTracking.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000016 /* DualTracking.swift */; };
+		A00000000000000000000019 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000018 /* Assets.xcassets */; };
+		A0000000000000000000001B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000001A /* PrivacyInfo.xcprivacy */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		A00000000000000000000008 /* LatteArtThrowdown.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LatteArtThrowdown.swift; sourceTree = "<group>"; };
+		A00000000000000000000009 /* ../index.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = ../index.html; sourceTree = "<group>"; };
+		A0000000000000000000000A /* ../styles.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = ../styles.css; sourceTree = "<group>"; };
+		A0000000000000000000000B /* ../src */ = {isa = PBXFileReference; lastKnownFileType = folder; path = ../src; sourceTree = "<group>"; };
+		A0000000000000000000000C /* LatteArtThrowdown.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; path = LatteArtThrowdown.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A00000000000000000000016 /* DualTracking.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DualTracking.swift; sourceTree = "<group>"; };
+		A00000000000000000000018 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A0000000000000000000001A /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		A0000000000000000000001C /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		A00000000000000000000003 = {
+			isa = PBXGroup;
+			children = (
+				A00000000000000000000008 /* LatteArtThrowdown.swift */,
+				A00000000000000000000016 /* DualTracking.swift */,
+				A00000000000000000000018 /* Assets.xcassets */,
+				A0000000000000000000001A /* PrivacyInfo.xcprivacy */,
+				A0000000000000000000001C /* Info.plist */,
+				A00000000000000000000009 /* ../index.html */,
+				A0000000000000000000000A /* ../styles.css */,
+				A0000000000000000000000B /* ../src */,
+				A00000000000000000000004 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A00000000000000000000004 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A0000000000000000000000C /* LatteArtThrowdown.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A00000000000000000000005 /* LatteArtThrowdown */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A0000000000000000000000D /* Build configuration list for PBXNativeTarget "LatteArtThrowdown" */;
+			buildPhases = (
+				A0000000000000000000000E /* Sources */,
+				A0000000000000000000000F /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = LatteArtThrowdown;
+			productName = LatteArtThrowdown;
+			productReference = A0000000000000000000000C /* LatteArtThrowdown.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A00000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+			};
+			buildConfigurationList = A00000000000000000000002 /* Build configuration list for PBXProject "LatteArtThrowdown" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A00000000000000000000003;
+			productRefGroup = A00000000000000000000004 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A00000000000000000000005 /* LatteArtThrowdown */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A0000000000000000000000F /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A00000000000000000000013 /* ../index.html in Resources */,
+				A00000000000000000000014 /* ../styles.css in Resources */,
+				A00000000000000000000015 /* ../src in Resources */,
+				A00000000000000000000019 /* Assets.xcassets in Resources */,
+				A0000000000000000000001B /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A0000000000000000000000E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A00000000000000000000012 /* LatteArtThrowdown.swift in Sources */,
+				A00000000000000000000017 /* DualTracking.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		A00000000000000000000006 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		A00000000000000000000007 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				SDKROOT = iphoneos;
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		A00000000000000000000010 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 88FDX6V2M6;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Latte Art Throwdown";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.simulation-games";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Track pitcher position and tilt during a pour using the rear camera. Images stay on your phone.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Pair two nearby iPhones so one acts as the mug and the other as the milk pitcher.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save your latte art result when you choose Save Image.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.latteartthrowdown.app;
+				PRODUCT_NAME = LatteArtThrowdown;
+				SKIP_INSTALL = NO;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A00000000000000000000011 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = 88FDX6V2M6;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Latte Art Throwdown";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.simulation-games";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Track pitcher position and tilt during a pour using the rear camera. Images stay on your phone.";
+				INFOPLIST_KEY_NSLocalNetworkUsageDescription = "Pair two nearby iPhones so one acts as the mug and the other as the milk pitcher.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Save your latte art result when you choose Save Image.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.latteartthrowdown.app;
+				PRODUCT_NAME = LatteArtThrowdown;
+				SKIP_INSTALL = NO;
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A00000000000000000000002 /* Build configuration list for PBXProject "LatteArtThrowdown" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A00000000000000000000006 /* Debug */,
+				A00000000000000000000007 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A0000000000000000000000D /* Build configuration list for PBXNativeTarget "LatteArtThrowdown" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A00000000000000000000010 /* Debug */,
+				A00000000000000000000011 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = A00000000000000000000001 /* Project object */;
+}
