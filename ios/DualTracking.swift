@@ -57,6 +57,7 @@ final class DualCoordinator: NSObject, ObservableObject {
     private var browser: MCNearbyServiceBrowser?
 
     private var arSession: ARSession?
+    private let gyro = GyroTiltSampler()
     private var arActiveRequested = false
     private var localLimited = false
     private var sendingMugPose = false
@@ -215,10 +216,12 @@ final class DualCoordinator: NSObject, ObservableObject {
         localLimited = false
         localTrackingNormal = false
         UIApplication.shared.isIdleTimerDisabled = true
+        gyro.start()
         session.run(config)
     }
 
     private func pauseAR() {
+        gyro.stop()
         guard let session = arSession else { return }
         session.delegate = nil
         session.pause()
@@ -315,10 +318,11 @@ final class DualCoordinator: NSObject, ObservableObject {
         let body = data.dropFirst()
         switch tag {
         case .pitcherPose:
-            guard role == .mug, body.count == 36 else { return }
-            var pose = [Float](repeating: 0, count: 9)
+            guard role == .mug, body.count == 36 || body.count == 40 else { return }
+            let count = body.count / 4
+            var pose = [Float](repeating: 0, count: count)
             body.withUnsafeBytes { raw in
-                for i in 0..<9 {
+                for i in 0..<count {
                     let bits = raw.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self)
                     pose[i] = Float(bitPattern: UInt32(littleEndian: bits))
                 }
@@ -375,7 +379,7 @@ extension DualCoordinator: @preconcurrency ARSessionDelegate {
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard session === arSession else { return }
-        guard case .normal = frame.camera.trackingState else {
+        if case .notAvailable = frame.camera.trackingState {
             if !localLimited {
                 localLimited = true
                 localTrackingNormal = false
@@ -389,9 +393,18 @@ extension DualCoordinator: @preconcurrency ARSessionDelegate {
         }
         localLimited = false
         localTrackingNormal = true
-        // Portrait locked: ARCamera +Y is screen right, -X is screen top.
+        // Portrait locked: ARCamera +Y is screen right (c.1), -X is screen top (-c.0).
+        // Shift 3D anchor 6.5 cm down from the rear camera lens to the center-of-hand pivot
+        // so wrist tilt (pitcher pour or mug tilt) rotates cleanly in place.
         let c = frame.camera.transform.columns
-        let pose: [Float] = [c.3.x, c.3.y, c.3.z, c.1.x, c.1.y, c.1.z, -c.0.x, -c.0.y, -c.0.z]
+        let pivotOffset: Float = 0.065
+        let px = c.3.x + c.0.x * pivotOffset
+        let py = c.3.y + c.0.y * pivotOffset
+        let pz = c.3.z + c.0.z * pivotOffset
+        var pose: [Float] = [px, py, pz, c.1.x, c.1.y, c.1.z, -c.0.x, -c.0.y, -c.0.z]
+        if role == .pitcher, let gyroPitch = gyro.samplePitchDeg() {
+            pose.append(gyroPitch)
+        }
         guard pose.allSatisfy({ $0.isFinite }) else { return }
         if role == .mug {
             forwardPoseToJS(roleName: "mug", pose: pose)

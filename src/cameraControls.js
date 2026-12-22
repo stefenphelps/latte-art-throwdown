@@ -46,6 +46,7 @@ export function createCameraControls({gameView, physics, pitcher, onChange}) {
   const name = () => pitcher.mugView ? 'Mug top-down' : atTip() ? 'Pitcher tip' : currentPreset(physics)?.label ?? 'Custom';
 
   function syncButton() {
+    if (!button) return;
     const title = 'Switch camera angle · ' + name();
     if (button.title === title) return;
     button.title = title;
@@ -71,21 +72,23 @@ export function createCameraControls({gameView, physics, pitcher, onChange}) {
     onChange();
   }
 
-  button.addEventListener('click', () => {
+  button?.addEventListener('click', () => {
     const index = atTip() ? -1 : CAMERA_PRESETS.indexOf(currentPreset(physics));
     const next = CAMERA_PRESETS[index + 1];
     // Only motion tracking supports the tip camera.
     select(next ?? (pitcher.gyroActive ? null : CAMERA_PRESETS[0]));
-    notice.textContent = name();
-    notice.hidden = false;
-    clearTimeout(noticeTimer);
-    noticeTimer = setTimeout(() => { notice.hidden = true; }, 1100);
+    if (notice) {
+      notice.textContent = name();
+      notice.hidden = false;
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(() => { notice.hidden = true; }, 1100);
+    }
   });
 
   function reset() {
     finishIntro();
     clearTimeout(noticeTimer);
-    notice.hidden = true;
+    if (notice) notice.hidden = true;
   }
 
   return { startIntro, advanceIntro, finishIntro, select, syncButton, reset };

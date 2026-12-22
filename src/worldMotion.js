@@ -14,7 +14,7 @@ export class WorldMotion {
   }
 
   receive(pose, now) {
-    if (!Array.isArray(pose) || pose.length !== 9 || !pose.every(Number.isFinite)) {
+    if (!Array.isArray(pose) || (pose.length !== 9 && pose.length !== 10) || !pose.every(Number.isFinite)) {
       this.reset();
       return;
     }
@@ -30,12 +30,14 @@ export class WorldMotion {
     if (length < 0.5) return false;
     // Freeze the horizontal basis here. Tilting or turning later must never
     // rotate existing positions around the cup.
-    this.origin = {x,y,z, rightX:rx/length, rightZ:rz/length};
+    this.origin = {x,y,z, rightX:rx/length, rightZ:rz/length, hasGyro: this.pose.length === 10};
     this.origin.tilt = this.tilt();
     return true;
   }
 
   tilt() {
+    // Prefer the 100 Hz hardware gyroscope pitch channel when present (yaw-independent, zero VIO jitter).
+    if (this.origin?.hasGyro && this.pose.length === 10) return this.pose[9];
     const {rightX,rightZ} = this.origin;
     const [,,,,,,tx,ty,tz] = this.pose;
     return Math.atan2(tx*rightZ - tz*rightX, ty) * degrees;

@@ -825,6 +825,205 @@ input[type="range"]:not(:where(#exampleSeek))::-webkit-slider-thumb {
   color: #fff;
 }
 
+/* Interactive Pour Tutorial Coach Card */
+.tutorial-card {
+  position: absolute;
+  top: max(62px, calc(env(safe-area-inset-top) + 56px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(370px, calc(100vw - 24px));
+  padding: 12px 14px 11px;
+  border-radius: 16px;
+  background: rgba(24, 16, 13, 0.86);
+  border: 1px solid rgba(246, 224, 190, 0.22);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+  color: #faf0e1;
+  z-index: 25;
+  pointer-events: none;
+}
+.tutorial-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 5px;
+}
+.tutorial-badge {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #69d9b4;
+}
+.tutorial-dots {
+  display: flex;
+  gap: 5px;
+  flex: 1;
+}
+.tutorial-dots i {
+  display: block;
+  width: 14px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.2);
+  transition: background 0.2s ease;
+}
+.tutorial-dots i.is-done { background: #4fd1a5; }
+.tutorial-dots i.is-now { background: #f6c46a; }
+.tutorial-skip {
+  pointer-events: auto;
+  border: none;
+  background: rgba(255, 255, 255, 0.12);
+  color: #f6e7d0;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 9px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+.tutorial-title {
+  font-size: 15px;
+  font-weight: 800;
+  margin-bottom: 3px;
+  color: #fff8ee;
+}
+.tutorial-hint {
+  font-size: 12.5px;
+  line-height: 1.38;
+  color: rgba(250, 238, 220, 0.88);
+  margin-bottom: 8px;
+}
+.tutorial-bar {
+  height: 5px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+.tutorial-bar-fill {
+  height: 100%;
+  width: 0%;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #4fd1a5, #f6c46a);
+  transition: width 0.08s linear;
+}
+
+/* ARKit Pre-Pour Stance Guide & 3-2-1 Countdown */
+.ar-prep-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(18, 12, 9, 0.62);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.ar-prep-overlay[hidden] { display: none; }
+.ar-prep-card {
+  width: min(340px, 100%);
+  padding: 20px 18px 16px;
+  border-radius: 22px;
+  background: rgba(29, 19, 15, 0.94);
+  border: 1px solid rgba(246, 224, 190, 0.24);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+  color: #faf0e1;
+  text-align: center;
+}
+.ar-prep-eyebrow {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #69d9b4;
+  margin-bottom: 4px;
+}
+.ar-prep-card h3 {
+  margin: 0 0 8px;
+  font-size: 19px;
+  font-weight: 800;
+  color: #fff8ee;
+}
+.ar-stance-art {
+  display: flex;
+  justify-content: center;
+  margin: 2px 0 8px;
+}
+.ar-prep-tips {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: left;
+  font-size: 12.5px;
+  line-height: 1.42;
+  color: rgba(250, 238, 220, 0.88);
+  display: grid;
+  gap: 6px;
+}
+.ar-prep-status {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f6c46a;
+  margin-bottom: 12px;
+}
+.ar-prep-status.is-ready { color: #69d9b4; }
+.ar-ready-btn {
+  width: 100%;
+  padding: 13px 16px;
+  font-size: 15px;
+  font-weight: 800;
+}
+.ar-touch-link {
+  margin-top: 10px;
+  border: none;
+  background: none;
+  color: rgba(245, 229, 206, 0.68);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.ar-countdown-wrap {
+  text-align: center;
+  color: #fff8ee;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.65);
+}
+.ar-countdown-label {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #f6e7d0;
+  margin-bottom: 10px;
+}
+.ar-countdown-num {
+  width: 136px;
+  height: 136px;
+  margin: 0 auto 12px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 64px;
+  font-weight: 900;
+  background: rgba(25, 17, 13, 0.72);
+  border: 4px solid #4fd1a5;
+  color: #fff;
+  box-shadow: 0 0 0 8px rgba(79, 209, 165, 0.16), 0 12px 30px rgba(0, 0, 0, 0.45);
+}
+.ar-countdown-num.is-go {
+  font-size: 32px;
+  border-color: #f6c46a;
+  color: #f6c46a;
+}
+.ar-countdown-sub {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: rgba(250, 238, 220, 0.85);
+}
+
 /* Café trail */
 #soundToggle {
   position:absolute;

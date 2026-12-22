@@ -36,7 +36,7 @@ function syncScene() {
   }
   if (wanted) {
     background = {kind:wanted, ...loop(wanted)};
-    background.gain.setTargetAtTime(1, now, 0.45);
+    background.gain.setTargetAtTime(1.45, now, 0.35);
   }
 }
 
@@ -46,17 +46,19 @@ export function setAmbience(levelId) {
 }
 
 export function wakeAudio() {
-  if (muted || !window.AudioContext) return;
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (muted || !Ctx) return;
   if (!context) {
-    context = new AudioContext();
+    context = new Ctx();
     master = context.createGain();
-    master.gain.value = 0.35;
+    master.gain.value = 0.92;
     master.connect(context.destination);
     milk = loop('milk');
     syncScene();
   }
   if (context.state !== 'running') context.resume().catch(()=>{});
 }
+if (typeof window !== 'undefined') window.cremaAudioResume = wakeAudio;
 
 export function pourSound(flow, height=0) {
   if (!context || (!flow && !pouring)) return;
@@ -96,6 +98,7 @@ export function setupSound(button) {
   }
   paint();
   document.addEventListener('pointerdown', wakeAudio, {passive:true});
+  document.addEventListener('touchstart', wakeAudio, {passive:true});
   document.addEventListener('keydown', wakeAudio);
   document.addEventListener('click', wakeAudio, true);
   document.addEventListener('visibilitychange', () => {
@@ -105,7 +108,7 @@ export function setupSound(button) {
   button.onclick = () => {
     muted = !muted;
     wakeAudio();
-    if (master) master.gain.setTargetAtTime(muted ? 0 : 0.35, context.currentTime, 0.012);
+    if (master) master.gain.setTargetAtTime(muted ? 0 : 0.92, context.currentTime, 0.012);
     syncScene();
     try { localStorage.setItem('crema.muted', muted?'1':'0'); } catch {}
     paint();

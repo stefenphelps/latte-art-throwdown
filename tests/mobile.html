@@ -62,8 +62,11 @@ async function profile() {
   orient(28);
   try {
     await sample('Tip',true);
-    win.document.getElementById('btnCamera').click();
-    await sample('Barista',true);
+    const camBtn = win.document.getElementById('btnCamera');
+    if (camBtn) {
+      camBtn.click();
+      await sample('Barista',true);
+    }
   } finally {
     touch('pointerup',180);
     orient(52);

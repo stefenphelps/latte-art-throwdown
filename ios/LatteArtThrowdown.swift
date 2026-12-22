@@ -1,6 +1,7 @@
 import SwiftUI
 import WebKit
 import ARKit
+import CoreMotion
 import AVFoundation
 
 @MainActor
@@ -8,6 +9,37 @@ func configureAudioSession() {
     let audio = AVAudioSession.sharedInstance()
     try? audio.setCategory(.playback, mode: .default, options: [.mixWithOthers])
     try? audio.setActive(true)
+}
+
+/// Hardware gyroscope + gravity sensor fusion for lag-free, yaw-independent pouring tilt.
+@MainActor
+final class GyroTiltSampler {
+    private let motion = CMMotionManager()
+    private(set) var pitchDeg: Float?
+
+    func start() {
+        guard motion.isDeviceMotionAvailable, !motion.isDeviceMotionActive else { return }
+        motion.deviceMotionUpdateInterval = 1.0 / 100.0
+        motion.startDeviceMotionUpdates(using: .xArbitraryZVertical)
+    }
+
+    func stop() {
+        motion.stopDeviceMotionUpdates()
+        pitchDeg = nil
+    }
+
+    /// Portrait forward-pour pitch in degrees (+X right, +Y top, +Z out of screen toward user):
+    /// upright = 0°, tilted forward/down (top edge away, screen facing up) = positive (+90° flat face-up),
+    /// lifted/tilted back toward user = negative. Matches WorldMotion.tilt() sign convention exactly.
+    func samplePitchDeg() -> Float? {
+        guard let dm = motion.deviceMotion else { return pitchDeg }
+        let g = dm.gravity
+        let deg = Float(atan2(-g.z, -g.y) * (180.0 / .pi))
+        if deg.isFinite {
+            pitchDeg = deg
+        }
+        return pitchDeg
+    }
 }
 
 @main
@@ -95,6 +127,7 @@ final class Tracking: NSObject, WKScriptMessageHandler, WKNavigationDelegate, @p
     weak var view: WKWebView?
     weak var dual: DualCoordinator?
     private var session: ARSession?
+    private let gyro = GyroTiltSampler()
     private var requested = false
     private var sending = false
     private var limited = false
@@ -119,7 +152,7 @@ final class Tracking: NSObject, WKScriptMessageHandler, WKNavigationDelegate, @p
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, message.frameInfo.request.url?.host == "game" else { return }
+        guard message.frameInfo.isMainFrame else { return }
         if message.name == "dualTracking" {
             dual?.handleJSMessage(message.body)
             return
@@ -131,7 +164,7 @@ final class Tracking: NSObject, WKScriptMessageHandler, WKNavigationDelegate, @p
         }
         if command == "stop" { stop(); return }
         guard command == "start" else { return }
-        if dual?.role != .none { return }
+        if let dual, dual.role != .none { return }
         requested = true
         guard ARWorldTrackingConfiguration.isSupported else { fail("unsupported"); return }
         if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
@@ -169,10 +202,13 @@ final class Tracking: NSObject, WKScriptMessageHandler, WKNavigationDelegate, @p
         tracking.delegateQueue = .main
         tracking.delegate = self
         UIApplication.shared.isIdleTimerDisabled = true
+        gyro.start()
         tracking.run(config)
+        view?.evaluateJavaScript("window.cremaAudioResume?.()")
     }
 
     @objc private func pause() {
+        gyro.stop()
         guard let tracking = session else { return }
         tracking.delegate = nil
         tracking.pause()
@@ -209,16 +245,28 @@ final class Tracking: NSObject, WKScriptMessageHandler, WKNavigationDelegate, @p
 
     func session(_ session: ARSession, didUpdate frame: ARFrame) {
         guard session === self.session, let view else { return }
-        guard case .normal = frame.camera.trackingState else {
+        // Stream poses for both .normal and .limited (VIO + IMU still provide smooth 60 Hz pose indoors
+        // over smooth desks or dim lighting); only pause when tracking is completely .notAvailable.
+        if case .notAvailable = frame.camera.trackingState {
             if !limited { send("limited") }
             limited = true
             return
         }
         limited = false
         guard !sending else { return }
-        // Portrait is locked. ARCamera +Y is screen right and -X is screen top.
+        // Portrait is locked. ARCamera +Y is screen right (c.1) and -X is screen top (-c.0).
+        // Shift 3D anchor 6.5 cm down from the rear camera lens to the hand-grip pivot
+        // (p_grip = p_cam - 0.065 * top = p_cam + 0.065 * c.0) so tilting the wrist to pour
+        // rotates in place instead of swinging the aim forward across the cup.
         let c = frame.camera.transform.columns
-        let pose = [c.3.x,c.3.y,c.3.z, c.1.x,c.1.y,c.1.z, -c.0.x,-c.0.y,-c.0.z]
+        let pivotOffset: Float = 0.065
+        let px = c.3.x + c.0.x * pivotOffset
+        let py = c.3.y + c.0.y * pivotOffset
+        let pz = c.3.z + c.0.z * pivotOffset
+        var pose: [Float] = [px, py, pz, c.1.x, c.1.y, c.1.z, -c.0.x, -c.0.y, -c.0.z]
+        if let gyroPitch = gyro.samplePitchDeg() {
+            pose.append(gyroPitch)
+        }
         guard pose.allSatisfy({ $0.isFinite }) else { send("limited"); return }
         // Drop frames while WebKit is busy, never enqueue camera images or ARFrames.
         sending = true

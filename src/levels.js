@@ -27,115 +27,191 @@ function traceHeartPath(ctx, r, cx = 0, cy = -0.02, scale = 0.62) {
   ctx.closePath();
 }
 
-function drawTulipShapes(ctx, r) {
-  const layers = [
-    { y: 0.20, rx: 0.56, ry: 0.34, cutY: 0.02, cutRx: 0.44, cutRy: 0.28 },
-    { y: -0.04, rx: 0.45, ry: 0.28, cutY: -0.20, cutRx: 0.33, cutRy: 0.23 },
-  ];
-
-  ctx.fillStyle = '#ffffff';
-  for (const L of layers) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(0, L.y * r, L.rx * r, L.ry * r, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.beginPath();
-    ctx.ellipse(0, L.cutY * r, L.cutRx * r, L.cutRy * r, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-  traceHeartPath(ctx, r, 0, -0.26, 0.32);
-  ctx.fill();
+function drawTulipPetal(ctx, r, yTip, yBottom, halfW, cupDepth) {
+  // Organic cupped tulip heart-bowl that wraps gracefully upward around the layer above it
   ctx.beginPath();
-  ctx.moveTo(-0.045 * r, -0.05 * r);
-  ctx.lineTo(0.045 * r, -0.05 * r);
-  ctx.lineTo(0, 0.68 * r);
+  ctx.moveTo(0, yBottom * r);
+  ctx.bezierCurveTo(
+    -halfW * 0.78 * r, (yBottom - 0.04) * r,
+    -halfW * 1.06 * r, (yTip + 0.16) * r,
+    -halfW * 0.86 * r, yTip * r
+  );
+  ctx.bezierCurveTo(
+    -halfW * 0.58 * r, (yTip - 0.08) * r,
+    -halfW * 0.24 * r, (yTip + cupDepth * 0.58) * r,
+    0, (yTip + cupDepth) * r
+  );
+  ctx.bezierCurveTo(
+    halfW * 0.24 * r, (yTip + cupDepth * 0.58) * r,
+    halfW * 0.58 * r, (yTip - 0.08) * r,
+    halfW * 0.86 * r, yTip * r
+  );
+  ctx.bezierCurveTo(
+    halfW * 1.06 * r, (yTip + 0.16) * r,
+    halfW * 0.78 * r, (yBottom - 0.04) * r,
+    0, yBottom * r
+  );
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawCrescentGap(ctx, r, yMid, halfW, thick) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = '#000000';
+  ctx.beginPath();
+  ctx.moveTo(-halfW * r, (yMid - 0.14) * r);
+  ctx.quadraticCurveTo(0, (yMid + 0.12) * r, halfW * r, (yMid - 0.14) * r);
+  ctx.quadraticCurveTo(0, (yMid + 0.12 + thick) * r, -halfW * r, (yMid - 0.14) * r);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawTulipShapes(ctx, r) {
+  ctx.fillStyle = '#ffffff';
+  // Bottom wrapping tulip bowl (Layer 1)
+  drawTulipPetal(ctx, r, 0.06, 0.60, 0.52, 0.24);
+  // Crisp brown crema crescent separating Layer 1 & Layer 2
+  drawCrescentGap(ctx, r, 0.20, 0.50, 0.095);
+  // Nested middle tulip bowl (Layer 2)
+  drawTulipPetal(ctx, r, -0.22, 0.24, 0.42, 0.20);
+  // Crisp brown crema crescent separating Layer 2 & Crown Heart
+  drawCrescentGap(ctx, r, -0.07, 0.40, 0.085);
+  // Plump crown heart bud (Layer 3) nestled cleanly in Layer 2
+  traceHeartPath(ctx, r, 0, -0.34, 0.30);
+  ctx.fill();
+  // Clean tapered pull-through stem uniting the stack to a crisp tip
+  ctx.beginPath();
+  ctx.moveTo(-0.036 * r, -0.18 * r);
+  ctx.lineTo(0.036 * r, -0.18 * r);
+  ctx.lineTo(0.018 * r, 0.54 * r);
+  ctx.lineTo(0, 0.67 * r);
+  ctx.lineTo(-0.018 * r, 0.54 * r);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawTaperedWrap(ctx, r, x0, y0, cx1, cy1, cx2, cy2, x1, y1, baseThick) {
+  ctx.beginPath();
+  ctx.moveTo(x0 * r, (y0 - baseThick) * r);
+  ctx.bezierCurveTo(cx1 * r, (cy1 - baseThick * 0.75) * r, cx2 * r, cy2 * r, x1 * r, y1 * r);
+  ctx.bezierCurveTo((cx2 - Math.sign(x1) * 0.04) * r, (cy2 + 0.04) * r, cx1 * r, (cy1 + baseThick * 0.95) * r, x0 * r, (y0 + baseThick) * r);
   ctx.closePath();
   ctx.fill();
 }
 
 function drawRosettaShapes(ctx, r) {
+  ctx.fillStyle = '#ffffff';
+
+  // Sleek tapered outer wrap wings cradling the rosetta fern
+  for (const dir of [-1, 1]) {
+    drawTaperedWrap(ctx, r, 0, 0.52, dir * 0.44, 0.44, dir * 0.74, 0.08, dir * 0.64, -0.34, 0.034);
+    drawTaperedWrap(ctx, r, 0, 0.43, dir * 0.38, 0.36, dir * 0.63, 0.06, dir * 0.54, -0.24, 0.025);
+  }
+
+  // Flowing pairs of lush upward-curving fern leaves fanning smoothly from the center spine
   const fronds = [
-    { y: 0.28, w: 0.66, h: 0.16, droop: 0.14 },
-    { y: 0.10, w: 0.56, h: 0.14, droop: 0.11 },
-    { y: -0.07, w: 0.45, h: 0.12, droop: 0.08 },
-    { y: -0.22, w: 0.34, h: 0.10, droop: 0.05 },
+    { y: 0.32, w: 0.52, lift: 0.22, thick: 0.072 },
+    { y: 0.19, w: 0.48, lift: 0.20, thick: 0.068 },
+    { y: 0.06, w: 0.42, lift: 0.18, thick: 0.064 },
+    { y: -0.06, w: 0.35, lift: 0.15, thick: 0.058 },
+    { y: -0.17, w: 0.26, lift: 0.12, thick: 0.052 },
   ];
 
-  ctx.fillStyle = '#ffffff';
   for (const f of fronds) {
     for (const dir of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(0, f.y * r);
+      ctx.moveTo(dir * 0.02 * r, f.y * r);
       ctx.bezierCurveTo(
-        dir * f.w * 0.45 * r, (f.y - f.h) * r,
-        dir * f.w * 0.98 * r, (f.y - f.h * 0.3) * r,
-        dir * f.w * r, (f.y + f.droop) * r
+        dir * f.w * 0.42 * r, (f.y - f.thick * 0.55) * r,
+        dir * f.w * 0.80 * r, (f.y - f.lift * 0.68) * r,
+        dir * f.w * r, (f.y - f.lift) * r
       );
       ctx.bezierCurveTo(
-        dir * f.w * 0.65 * r, (f.y + f.h * 0.85) * r,
-        dir * f.w * 0.25 * r, (f.y + f.h * 0.45) * r,
-        0, (f.y + f.h * 0.38) * r
+        dir * f.w * 0.76 * r, (f.y - f.lift * 0.10 + f.thick * 0.95) * r,
+        dir * f.w * 0.36 * r, (f.y + f.thick * 1.15) * r,
+        dir * 0.02 * r, (f.y + f.thick * 0.65) * r
       );
       ctx.closePath();
       ctx.fill();
     }
   }
-  traceHeartPath(ctx, r, 0, -0.38, 0.22);
+
+  // Petite heart crown nestled above the top fern pair
+  traceHeartPath(ctx, r, 0, -0.35, 0.23);
   ctx.fill();
+
+  // Crisp tapered stem cut running cleanly down through the fern
   ctx.beginPath();
-  ctx.moveTo(-0.04 * r, -0.34 * r);
-  ctx.lineTo(0.04 * r, -0.34 * r);
-  ctx.lineTo(0, 0.64 * r);
+  ctx.moveTo(-0.024 * r, -0.26 * r);
+  ctx.lineTo(0.024 * r, -0.26 * r);
+  ctx.lineTo(0.012 * r, 0.48 * r);
+  ctx.lineTo(0, 0.58 * r);
+  ctx.lineTo(-0.012 * r, 0.48 * r);
   ctx.closePath();
   ctx.fill();
 }
 
 function drawSwanShapes(ctx, r) {
-  // Feathered wing sweeping left/bottom, curved S-neck rising right, mini heart head at top-right!
   ctx.fillStyle = '#ffffff';
-  // Winged body (layered feathers fanning toward left)
-  const feathers = [
-    { y: 0.40, x0: 0.16, w: 0.62, h: 0.16 },
-    { y: 0.22, x0: 0.12, w: 0.66, h: 0.15 },
-    { y: 0.04, x0: 0.06, w: 0.56, h: 0.14 },
-    { y: -0.12, x0: -0.02, w: 0.42, h: 0.12 },
+
+  // Sleek tapered rippled water cradle beneath the swan's body
+  for (const [yB, lx, rx, ly, ry, t] of [
+    [0.44, -0.66, 0.58, -0.10, -0.02, 0.036],
+    [0.36, -0.56, 0.48, -0.02, 0.04, 0.026],
+  ]) {
+    drawTaperedWrap(ctx, r, 0, yB, lx * 0.68, yB - 0.04, lx * 0.98, yB - 0.28, lx, ly, t);
+    drawTaperedWrap(ctx, r, 0, yB, rx * 0.68, yB - 0.04, rx * 0.98, yB - 0.24, rx, ry, t);
+  }
+
+  // Smooth plump swan chest/body joining wing base into the lower neck
+  ctx.beginPath();
+  ctx.ellipse(0.01 * r, 0.22 * r, 0.24 * r, 0.14 * r, -0.15, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Lush arched feathered wing fanning up-left (5 fuller organic plumes)
+  const plumes = [
+    { x0: 0.01, y0: 0.14, tx: -0.44, ty: 0.00, w: 0.095 },
+    { x0: -0.03, y0: 0.01, tx: -0.46, ty: -0.14, w: 0.092 },
+    { x0: -0.07, y0: -0.11, tx: -0.42, ty: -0.28, w: 0.086 },
+    { x0: -0.11, y0: -0.22, tx: -0.36, ty: -0.41, w: 0.078 },
+    { x0: -0.15, y0: -0.32, tx: -0.26, ty: -0.50, w: 0.068 },
   ];
-  for (const f of feathers) {
+  for (const p of plumes) {
     ctx.beginPath();
-    ctx.moveTo(f.x0 * r, f.y * r);
+    ctx.moveTo(p.x0 * r, p.y0 * r);
     ctx.bezierCurveTo(
-      (f.x0 - f.w * 0.5) * r, (f.y - f.h) * r,
-      (f.x0 - f.w) * r, (f.y - f.h * 0.2) * r,
-      (f.x0 - f.w * 0.96) * r, (f.y + f.h * 0.55) * r
+      (p.x0 - 0.18) * r, (p.y0 - p.w * 0.45) * r,
+      (p.tx + 0.06) * r, (p.ty + p.w * 0.15) * r,
+      p.tx * r, p.ty * r
     );
     ctx.bezierCurveTo(
-      (f.x0 - f.w * 0.52) * r, (f.y + f.h * 0.85) * r,
-      (f.x0 - f.w * 0.18) * r, (f.y + f.h * 0.4) * r,
-      f.x0 * r, (f.y + f.h * 0.35) * r
+      (p.tx + 0.12) * r, (p.ty + p.w * 1.48) * r,
+      (p.x0 - 0.06) * r, (p.y0 + p.w * 1.38) * r,
+      (p.x0 + 0.05) * r, (p.y0 + p.w * 0.78) * r
     );
     ctx.closePath();
     ctx.fill();
   }
 
-  // Graceful S-curved neck
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = r * 0.12;
-  ctx.lineCap = 'round';
+  // Graceful tapered S-curved neck (fuller chest base tapering slender to crown)
   ctx.beginPath();
-  ctx.moveTo(0.14 * r, 0.42 * r);
-  ctx.bezierCurveTo(0.46 * r, 0.22 * r, 0.06 * r, -0.18 * r, 0.26 * r, -0.44 * r);
-  ctx.stroke();
+  ctx.moveTo(0.10 * r, 0.33 * r);
+  ctx.bezierCurveTo(0.42 * r, 0.21 * r, 0.16 * r, -0.14 * r, 0.30 * r, -0.42 * r);
+  ctx.lineTo(0.22 * r, -0.44 * r);
+  ctx.bezierCurveTo(0.04 * r, -0.14 * r, 0.28 * r, 0.14 * r, -0.02 * r, 0.22 * r);
+  ctx.closePath();
+  ctx.fill();
 
-  // Small head & pointed beak facing right
+  // Petite rounded swan head & crisp downward-flicked beak
   ctx.beginPath();
-  ctx.ellipse(0.32 * r, -0.45 * r, 0.15 * r, 0.12 * r, -0.25, 0, Math.PI * 2);
+  ctx.ellipse(0.32 * r, -0.43 * r, 0.12 * r, 0.098 * r, -0.18, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(0.42 * r, -0.49 * r);
-  ctx.lineTo(0.58 * r, -0.37 * r);
-  ctx.lineTo(0.38 * r, -0.37 * r);
+  ctx.moveTo(0.40 * r, -0.47 * r);
+  ctx.quadraticCurveTo(0.52 * r, -0.40 * r, 0.54 * r, -0.27 * r);
+  ctx.quadraticCurveTo(0.43 * r, -0.34 * r, 0.35 * r, -0.36 * r);
   ctx.closePath();
   ctx.fill();
 }
@@ -302,6 +378,17 @@ export const CAMPAIGN_LEVELS = [
 ].map((level,index) => ({...level, number:index+1}));
 
 
+export const TUTORIAL_LEVEL = {
+  id: 'tutorial',
+  number: 0,
+  name: 'Pour Tutorial',
+  subtitle: 'Controls & Basics',
+  scored: false,
+  tutorial: true,
+  minStarsToPass: 0,
+  renderTargetMask: null,
+};
+
 export const FREE_POUR_LEVEL = {
   id: 'freepour',
   number: 0,
@@ -312,4 +399,4 @@ export const FREE_POUR_LEVEL = {
   renderTargetMask: null,
 };
 
-export const ALL_LEVELS = [...CAMPAIGN_LEVELS, FREE_POUR_LEVEL];
+export const ALL_LEVELS = [...CAMPAIGN_LEVELS, FREE_POUR_LEVEL, TUTORIAL_LEVEL];

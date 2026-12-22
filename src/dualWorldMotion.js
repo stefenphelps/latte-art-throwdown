@@ -10,7 +10,7 @@ const maxAge = 320; // Allow slightly wider wireless jitter window before pausin
 const degrees = 180 / Math.PI;
 
 function validPose(pose) {
-  return Array.isArray(pose) && pose.length === 9 && pose.every(Number.isFinite);
+  return Array.isArray(pose) && (pose.length === 9 || pose.length === 10) && pose.every(Number.isFinite);
 }
 
 // Compute unit screen normal n = right x top for a portrait ARKit pose [px,py,pz, rx,ry,rz, tx,ty,tz].
@@ -96,10 +96,13 @@ export class DualWorldMotion {
 
     const pRightX = pRx / pLen;
     const pRightZ = pRz / pLen;
-    const pTilt = Math.atan2(
-      this.pitcherPose[6] * pRightZ - this.pitcherPose[8] * pRightX,
-      this.pitcherPose[7]
-    ) * degrees;
+    const pHasGyro = this.pitcherPose.length === 10;
+    const pTilt = pHasGyro
+      ? this.pitcherPose[9]
+      : Math.atan2(
+          this.pitcherPose[6] * pRightZ - this.pitcherPose[8] * pRightX,
+          this.pitcherPose[7]
+        ) * degrees;
 
     this.origin = {
       px: this.pitcherPose[0],
@@ -107,6 +110,7 @@ export class DualWorldMotion {
       pz: this.pitcherPose[2],
       pRightX,
       pRightZ,
+      pHasGyro,
       pTilt,
       mx: this.mugPose[0],
       my: this.mugPose[1],
@@ -153,11 +157,13 @@ export class DualWorldMotion {
     const clearanceMeters = startHeight + (pUpM - mUpM);
     const height = inchesToHeightNorm(clearanceMeters / 0.0254);
 
-    // 4. Pitcher forward pouring tilt (degree-for-degree relative to calibrated posture)
-    const rawPitch = Math.atan2(
-      this.pitcherPose[6] * o.pRightZ - this.pitcherPose[8] * o.pRightX,
-      this.pitcherPose[7]
-    ) * degrees;
+    // 4. Pitcher forward pouring tilt (hardware gyro degrees when available, yaw-independent)
+    const rawPitch = o.pHasGyro && this.pitcherPose.length === 10
+      ? this.pitcherPose[9]
+      : Math.atan2(
+          this.pitcherPose[6] * o.pRightZ - this.pitcherPose[8] * o.pRightX,
+          this.pitcherPose[7]
+        ) * degrees;
     const pitch = ((rawPitch - o.pTilt + 540) % 360) - 180;
 
     // 5. Manual Mug tilt angle from level (0° flat .. 45° steep) and tilt-free Mug yaw spin

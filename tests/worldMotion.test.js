@@ -80,6 +80,31 @@ test('tracked pitcher stops at the rim or tracking loss and needs a fresh center
   }
 });
 
+test('hardware gyro pitch channel stays exact and yaw-independent in solo and dual ARKit modes', () => {
+  // Solo mode: calibrated tilted back -30° toward face, then tilted forward 28° while yawed 60° sideways
+  const m = new WorldMotion();
+  m.receive([0, 0, 0, 1, 0, 0, 0, Math.sqrt(0.75), 0.5, -30], 1);
+  assert.ok(m.center(2));
+  // Even with the camera basis rotated 60° in yaw, gyro pitch (-2° - (-30°) = +28°) stays exact!
+  m.receive([0.01, -0.05, 0, 0.5, 0, -Math.sqrt(0.75), 0, 1, 0, -2], 3);
+  const pose = m.read(4);
+  assert.equal(pose.status, 'tracking');
+  near(pose.cx, 0.2);
+  near(pose.cy, 0);
+  near(pose.pitch, 28);
+
+  // Dual mode: Pitcher phone streams 10-element pose with hardware gyro pitch
+  const dual = new DualWorldMotion();
+  dual.receiveMug(mugFlat, 10);
+  dual.receivePitcher([0, 0, 0, 1, 0, 0, 0, 1, 0, -25], 10);
+  assert.ok(dual.center(11, 0));
+  dual.receiveMug(mugFlat, 15);
+  dual.receivePitcher([0, -0.06, 0, 0, 0, 1, 0, 1, 0, 5], 15);
+  const dp = dual.read(16);
+  assert.equal(dp.status, 'tracking');
+  near(dp.pitch, 30);
+});
+
 // Face-up Mug phone pose: right = +X, top = -Z (so screen normal right x top = +Y up!)
 const mugFlat = [0, 0, 0, 1, 0, 0, 0, 0, -1];
 
