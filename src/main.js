@@ -122,6 +122,7 @@ const trackingInfo = document.getElementById('trackingInfo');
 const trackingHint = document.getElementById('trackingHint');
 const centerWorld = document.getElementById('centerWorld');
 let preferMotion = (ar || phone) && !new URLSearchParams(location.search).has('bench');
+let autoCenterPending = false;
 let dualSession = { role: 'none', connected: false, peerName: '', status: '' };
 let lastHudPush = 0;
 const heightControl = document.getElementById('touchHeight');
@@ -199,6 +200,7 @@ function startWorld() {
     dualAr?.postMessage({ type: 'resume' });
     return;
   }
+  autoCenterPending = true;
   pitcher.enableWorldMode();
   ar?.postMessage('start');
 }
@@ -228,7 +230,16 @@ if (ar) {
   window.cremaPose = data => {
     if (!pitcher.world) return;
     if (Array.isArray(data) || data === 'limited') {
-      pitcher.world.receive(data, performance.now());
+      const now = performance.now();
+      pitcher.world.receive(data, now);
+      // Auto-center immediately on the first valid ARKit lock so phone movement works 1:1 right away!
+      if (Array.isArray(data) && autoCenterPending && !pitcher.world.origin) {
+        if (pitcher.world.center(now)) {
+          autoCenterPending = false;
+          pitcher.flow = 0;
+          pitcher.isPouring = false;
+        }
+      }
       return;
     }
     preferMotion = false;
@@ -391,8 +402,14 @@ function resetCup() {
   btnServe.hidden = true;
   controlWhisper.classList.remove('faded');
   engine.reset();
+  const savedWorldOrigin = pitcher.world?.origin ? { ...pitcher.world.origin } : null;
   const savedDualOrigin = pitcher.dualWorld?.origin ? { ...pitcher.dualWorld.origin } : null;
   pitcher.resetPosition();
+  if (savedWorldOrigin && pitcher.world) {
+    pitcher.world.origin = savedWorldOrigin;
+  } else if (pitcher.world) {
+    autoCenterPending = true;
+  }
   if (savedDualOrigin && pitcher.dualWorld) {
     savedDualOrigin.startCupAngle = currentLevel.startAngle ?? 0;
     pitcher.dualWorld.origin = savedDualOrigin;

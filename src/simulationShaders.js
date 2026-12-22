@@ -383,7 +383,7 @@ void main() {
   // Buoyant surface microfoam (foam -> 1) cannot sink, transmitting 2D bloom pressure almost unscreened (0.0008);
   // open espresso/crema (foam -> 0) subducts freely downward into the 3D bulk bath (0.0135, Λ ≈ 8.6 cells),
   // preventing separate Daisy petals, Twin Hearts, or Paw toes from shoving finished petals across crema gaps!
-  float screen = mix(0.0135, 0.0008, smoothstep(0.08, 0.48, foam));
+  float screen = mix(0.0165, 0.0038, smoothstep(0.08, 0.48, foam));
   float p = (L + R + B + T - rhs) / (4.0 + screen);
   fragColor = vec4(p, 0.0, 0.0, 1.0);
 }

@@ -204,7 +204,8 @@ final class DualCoordinator: NSObject, ObservableObject {
     }
 
     private func startARIfNeeded() {
-        guard arActiveRequested, arSession == nil, UIApplication.shared.applicationState == .active else { return }
+        guard arActiveRequested, arSession == nil, UIApplication.shared.applicationState != .background else { return }
+        configureAudioSession()
         let config = ARWorldTrackingConfiguration()
         config.worldAlignment = .gravity
         let session = ARSession()

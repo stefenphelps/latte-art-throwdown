@@ -3,6 +3,13 @@ import WebKit
 import ARKit
 import AVFoundation
 
+@MainActor
+func configureAudioSession() {
+    let audio = AVAudioSession.sharedInstance()
+    try? audio.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+    try? audio.setActive(true)
+}
+
 @main
 struct LatteArtThrowdownApp: App {
     @StateObject private var dual = DualCoordinator()
@@ -34,8 +41,10 @@ struct Game: UIViewRepresentable {
     }
 
     func makeUIView(context: Context) -> WKWebView {
+        configureAudioSession()
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
+        config.mediaTypesRequiringUserActionForPlayback = []
         config.setURLSchemeHandler(GameFiles(), forURLScheme: "throwdown")
         config.userContentController.add(context.coordinator, name: "worldTracking")
         config.userContentController.add(context.coordinator, name: "dualTracking")
@@ -146,12 +155,13 @@ final class Tracking: NSObject, WKScriptMessageHandler, WKNavigationDelegate, @p
     }
 
     @objc private func resumeTracking() {
-        guard requested, session == nil, UIApplication.shared.applicationState == .active else { return }
+        guard requested, session == nil, UIApplication.shared.applicationState != .background else { return }
         switch AVCaptureDevice.authorizationStatus(for: .video) {
         case .notDetermined: return
         case .authorized: break
         default: fail("denied"); return
         }
+        configureAudioSession()
         let config = ARWorldTrackingConfiguration()
         config.worldAlignment = .gravity
         let tracking = ARSession()

@@ -605,7 +605,7 @@ export class MilkFluidEngine {
     const sourceV = simV - headV * offset;
     const core = phy.pourRadius * 1.12;
     const retreat = Math.min(1, Math.max(0, -axialSpeed * 6)) * sheet;
-    const surfaceFlow = sheet * 0.0205 * (1 - 0.22 * retreat) + push * 0.010;
+    const surfaceFlow = sheet * 0.0205 * (1 - 0.22 * retreat) + push * 0.0092;
     const flux = surfaceFlow * flowPush * floatFactor * phy.expansionPush * lateExpandScale;
     const curl = sheet * Math.min(1, Math.max(0, (pour.flow - 0.61) / 0.18));
     let transport = this.velocity.read;
