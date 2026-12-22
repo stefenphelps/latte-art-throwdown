@@ -42,8 +42,8 @@ export function createCameraControls({gameView, physics, pitcher, onChange}) {
   gameView.addEventListener('wheel', finishIntro, {capture:true, passive:true});
   window.addEventListener('keydown', finishIntro, true);
 
-  const atTip = () => pitcher.gyroActive && pitcher.followTip;
-  const name = () => atTip() ? 'Pitcher tip' : currentPreset(physics)?.label ?? 'Custom';
+  const atTip = () => pitcher.gyroActive && (pitcher.followTip || pitcher.mugView);
+  const name = () => pitcher.mugView ? 'Mug top-down' : atTip() ? 'Pitcher tip' : currentPreset(physics)?.label ?? 'Custom';
 
   function syncButton() {
     const title = 'Switch camera angle · ' + name();
@@ -54,7 +54,14 @@ export function createCameraControls({gameView, physics, pitcher, onChange}) {
 
   function select(preset) {
     finishIntro();
-    if (pitcher.gyroActive) pitcher.followTip = !preset;
+    if (pitcher.gyroActive) {
+      if (pitcher.dualWorld) {
+        pitcher.mugView = !preset;
+        pitcher.followTip = false;
+      } else {
+        pitcher.followTip = !preset;
+      }
+    }
     if (preset) {
       physics.camElevationDeg = preset.elev;
       physics.camAzimuthDeg = preset.azim;

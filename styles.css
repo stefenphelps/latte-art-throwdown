@@ -804,6 +804,27 @@ input[type="range"]:not(:where(#exampleSeek))::-webkit-slider-thumb {
 }
 #touchHeight #centerWorld { background:var(--teal); color:white; }
 
+#mugTiltValue {
+  font-size: 11px;
+  font-weight: 700;
+  color: #f3e2c7;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  white-space: nowrap;
+}
+#mugTiltValue.is-warn {
+  background: rgba(217, 74, 56, 0.88);
+  color: #fff;
+}
+.dual-role-actions {
+  margin-bottom: 8px;
+}
+#btnDual.active, #btnMapDual.active {
+  background: var(--teal);
+  color: #fff;
+}
+
 /* Café trail */
 #soundToggle {
   position:absolute;

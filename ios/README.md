@@ -18,6 +18,20 @@ The tracked reference point is the ARKit camera. The cup has a nominal 5 cm radi
 
 Test tracking loss by covering the rear camera until tracking pauses. Restore the view and set center again before continuing. Missing poses for over 250 ms also disarm pouring. Tracking quality, latency and drift depend on the device, lighting and scene. Camera images stay in the native session. The game receives only tracking status and pose values.
 
+## Two-iPhone Barista Mode (Mug + Pitcher)
+
+You can pair two iPhones peer-to-peer over MultipeerConnectivity (no server or Wi-Fi router required) so one hand holds the Mug and the other hand holds the Pitcher:
+
+1. Install and open Crema Lab on both iPhones.
+2. On the **Mug iPhone** (cup hand), tap **2-Phone** in the top corner (or **2📱** in a level) and choose **This iPhone = Mug**. Open any level or Free Pour.
+3. On the **Pitcher iPhone** (pouring hand), tap **2-Phone** and choose **This iPhone = Pitcher**. The phones discover and pair automatically over local Wi-Fi Direct / Bluetooth, and the Pitcher phone switches to the live **Pitcher Controller** HUD.
+4. Hold the **Mug iPhone** face-up in your cup hand (tilted slightly toward the pitcher at the start) and hold the **Pitcher iPhone** ~10 cm above the center of the Mug screen. Tap **Set Center / Sync Both** on either phone.
+5. Pour like a real barista:
+   - **Move either phone in 3D** for 1:1 relative aim and clearance height (raising the mug or lowering the pitcher both bring the spout closer to the coffee).
+   - **Tilt the Mug phone** toward the pitcher when the cup is low, then **slowly level it flat** as the cup fills — leaving the mug tilted too steeply as it fills spills coffee over the tilted rim.
+   - **Spin the Mug phone** in your hand to rotate the cup 360° without touching any buttons.
+   - **Tilt the Pitcher phone forward** to control flow speed, and use the Pitcher HUD's **Fresh Shot** and **Serve Latte** buttons without putting either phone down.
+
 ## Verify without signing
 
 Run from the repository root.

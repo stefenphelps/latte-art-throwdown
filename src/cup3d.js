@@ -91,25 +91,41 @@ export function updateCameraFromPhysics(physics, intro = 0) {
 updateCameraFromPhysics({ camElevationDeg: 48, camAzimuthDeg: -32, camZoom: 1.54 });
 
 /**
- * Compute automatic barista cup tilt (24° -> 0° as cup fills) and gravity-level
- * horizontal coffee surface height Z in World Space.
+ * Compute barista cup tilt (automatic 24° -> 0° as cup fills, OR manual tilt in two-iPhone mode)
+ * and gravity-level horizontal coffee surface height Z in World Space.
  */
-export function getCupTiltState(fillLevel) {
+export function getCupTiltState(fillLevel, manualTiltDeg = null) {
   const progress = Math.max(0, Math.min(1, (fillLevel - INITIAL_FILL) / (0.96 - INITIAL_FILL)));
-  const tiltNorm = Math.pow(1 - progress, 1.12);
-  const tiltDeg = tiltNorm * CUP_3D.maxTiltDeg;
+  const autoTiltNorm = Math.pow(1 - progress, 1.12);
+  const autoTiltDeg = autoTiltNorm * CUP_3D.maxTiltDeg;
+  const isManual = manualTiltDeg != null && Number.isFinite(manualTiltDeg);
+  const tiltDeg = isManual ? Math.max(0, Math.min(42, manualTiltDeg)) : autoTiltDeg;
+  const tiltNorm = isManual ? Math.min(1, tiltDeg / 36) : autoTiltNorm;
   const tiltRad = (tiltDeg * Math.PI) / 180;
 
   const dyRim = -CUP_3D.rimInnerR;
   const dzRim = CUP_3D.height - CUP_3D.pivotZ;
   const nearRimZ = CUP_3D.pivotZ + dyRim * Math.sin(tiltRad) + dzRim * Math.cos(tiltRad);
 
+  if (isManual) {
+    // Physical tilt-spill geometry: a half-empty cup tolerates ~36° tilt; a full cup must be leveled!
+    const headroom = Math.max(0, 1.005 - fillLevel);
+    const maxSafeTiltRad = fillLevel >= 1.005 ? 0 : Math.atan(1.15 * headroom) + 0.045;
+    const maxSafeTiltDeg = (maxSafeTiltRad * 180) / Math.PI;
+    const spilling = fillLevel >= 1.005 || tiltRad > maxSafeTiltRad;
+    const marginFrac = maxSafeTiltRad > 1e-4 ? Math.max(0, (maxSafeTiltRad - tiltRad) / maxSafeTiltRad) : 0;
+    const baseClearance = (0.022 + 0.34 * headroom) * marginFrac;
+    const clearance = spilling ? -0.004 : Math.max(0.014, baseClearance);
+    const liquidZ = Math.max(0.18, nearRimZ - clearance);
+    return { tiltNorm, tiltDeg, tiltRad, liquidZ, nearRimZ, maxSafeTiltDeg, spilling };
+  }
+
   const overfill = Math.max(0, fillLevel - 0.98) * 0.9;
   const clearance = 0.072 * (1 - progress) + 0.018 * progress - overfill;
   // Cap brimming overflow right at the top of the rim lip (+0.004) so coffee visibly crests & spills!
   const liquidZ = Math.max(0.18, nearRimZ - Math.max(-0.004, clearance));
 
-  return { tiltNorm, tiltDeg, tiltRad, liquidZ, nearRimZ };
+  return { tiltNorm, tiltDeg, tiltRad, liquidZ, nearRimZ, maxSafeTiltDeg: CUP_3D.maxTiltDeg, spilling: fillLevel >= 1.005 };
 }
 
 /**
@@ -118,7 +134,7 @@ export function getCupTiltState(fillLevel) {
  * gravity-leveled steamed milk plane inside the pitcher!
  */
 export function getPitcher3DState(pour, fillLevel) {
-  const { tiltRad, liquidZ, nearRimZ } = getCupTiltState(fillLevel);
+  const { tiltRad, liquidZ, nearRimZ } = getCupTiltState(fillLevel, pour.mugTiltDeg ?? null);
   const sliceCenterY = -(liquidZ - CUP_3D.pivotZ) * Math.tan(tiltRad);
   const rSlice = CUP_3D.rimInnerR * 0.96;
 
@@ -176,6 +192,26 @@ export function updateTipCamera({ spoutWorld, pourWorld, pitcherTiltRad }) {
   CAM_BASIS.r = [1, 0, 0];
   CAM_BASIS.u = cross3(CAM_BASIS.r, CAM_BASIS.f);
   CUP_3D.fovScale = depth / (0.55 + 0.46 * depth);
+}
+
+// Top-down mug-in-hand camera for two-iPhone mode: fills the Mug iPhone screen with the ceramic cup.
+export function updateMugViewCamera(fillLevel, manualTiltDeg = null) {
+  const { liquidZ } = getCupTiltState(fillLevel, manualTiltDeg);
+  const elev = (80 * Math.PI) / 180;
+  const dist = 3.55;
+  CUP_3D.camTarget = [0, 0.02, Math.max(0.38, liquidZ)];
+  CUP_3D.camPos = [0, CUP_3D.camTarget[1] - dist * Math.cos(elev), CUP_3D.camTarget[2] + dist * Math.sin(elev)];
+  CUP_3D.fovScale = 1.98;
+  const f = normalize3([
+    CUP_3D.camTarget[0] - CUP_3D.camPos[0],
+    CUP_3D.camTarget[1] - CUP_3D.camPos[1],
+    CUP_3D.camTarget[2] - CUP_3D.camPos[2],
+  ]);
+  const r = normalize3(cross3(f, [0, 0, 1]));
+  const u = cross3(r, f);
+  CAM_BASIS.f = f;
+  CAM_BASIS.r = r;
+  CAM_BASIS.u = u;
 }
 
 export function worldToMugLocal(wx, wy, wz, tiltRad, cupAngle) {

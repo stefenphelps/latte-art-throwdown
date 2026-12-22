@@ -9,7 +9,7 @@
 import { DISPLAY_FRAG } from './displayShader.js';
 import * as simulationShaders from './simulationShaders.js';
 import { heightNormToInches, MUG_LAYOUT } from './physicsConfig.js';
-import { CAM_BASIS, CUP_3D, getCupTiltState, getPitcher3DState, updateTipCamera, updateCameraFromPhysics } from './cup3d.js';
+import { CAM_BASIS, CUP_3D, getCupTiltState, getPitcher3DState, updateTipCamera, updateMugViewCamera, updateCameraFromPhysics } from './cup3d.js';
 
 const FULLSCREEN_VERT = `#version 300 es
 precision highp float;
@@ -712,11 +712,12 @@ export class MilkFluidEngine {
     const gl = this.gl;
     const p = this.progs.display;
     const [simU, simV] = this.cupToSimUv(pour.cx, pour.cy);
-    const { tiltRad, liquidZ } = getCupTiltState(fillLevel);
+    const { tiltRad, liquidZ } = getCupTiltState(fillLevel, pour.mugTiltDeg ?? null);
     const p3d = getPitcher3DState(pour, fillLevel);
-    if (pour.tipView) updateTipCamera(p3d);
+    if (pour.mugView) updateMugViewCamera(fillLevel, pour.mugTiltDeg ?? null);
+    else if (pour.tipView) updateTipCamera(p3d);
     else if (this.wasTipView) updateCameraFromPhysics(this.physics);
-    this.wasTipView = pour.tipView;
+    this.wasTipView = !!(pour.tipView || pour.mugView);
 
     gl.useProgram(p.program);
     gl.uniform1i(p.uniforms.uDye, this.dye.read.attach(0));
@@ -728,7 +729,7 @@ export class MilkFluidEngine {
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.uniform1i(p.uniforms[uniform], unit);
     }
-    gl.uniform1i(p.uniforms.uTipView, pour.tipView ? 1 : 0);
+    gl.uniform1i(p.uniforms.uTipView, (pour.tipView || pour.mugView) ? 1 : 0);
     gl.uniform1i(p.uniforms.uGothic, this.shopTheme === 'gothic' ? 1 : 0);
     gl.uniform1i(p.uniforms.uRetro, this.shopTheme === 'retro' ? 1 : 0);
     gl.uniform3fv(p.uniforms.uShopColor, this.shopColor);

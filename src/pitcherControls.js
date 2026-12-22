@@ -8,6 +8,7 @@
 //   - Drag mug ceramic rim/handle (or Q / E) -> rotate cup 360°
 // Phone: tilt for flow, drag to aim, spread to lower, pinch to lift.
 import { WorldMotion } from './worldMotion.js';
+import { DualWorldMotion } from './dualWorldMotion.js';
 import { PhoneMotion } from './phoneMotion.js';
 
 import { raycastViewportToCoffee } from './cup3d.js';
@@ -74,6 +75,7 @@ export class PitcherController {
     this.gyroSupported = typeof window !== 'undefined' && 'DeviceOrientationEvent' in window;
     this.gyroActive = false;
     this.followTip = true;
+    this.mugView = false;
     this.motion = new PhoneMotion();
     this._gyroSession = 0;
     this._drag = null;
@@ -87,7 +89,7 @@ export class PitcherController {
     el.addEventListener('contextmenu', (e) => e.preventDefault());
 
     el.addEventListener('pointerdown', (e) => {
-      if (this.world) return;
+      if (this.world || this.dualWorld) return;
       // Ignore clicks on floating corner icon buttons
       if (e.target && e.target.closest && e.target.closest('button, label, input, #turnCup, #touchHeight, aside, .modal-card')) {
         return;
@@ -393,9 +395,24 @@ export class PitcherController {
   }
 
   enableWorldMode() {
+    this.dualWorld = null;
     this.world = new WorldMotion();
     this.mode = 'gyro';
     this.gyroActive = true;
+    this.followTip = true;
+    this.mugView = false;
+    this._wiggleX = 0;
+    this.calibrateGyro();
+    this.onStateChange();
+  }
+
+  enableDualWorldMode() {
+    this.world = null;
+    this.dualWorld = new DualWorldMotion();
+    this.mode = 'gyro';
+    this.gyroActive = true;
+    this.followTip = false;
+    this.mugView = true;
     this._wiggleX = 0;
     this.calibrateGyro();
     this.onStateChange();
@@ -432,11 +449,13 @@ export class PitcherController {
 
   disableGyroMode() {
     this.world = null;
+    this.dualWorld = null;
     this._gyroSession++;
     clearTimeout(this._gyroTimeout);
     window.removeEventListener('deviceorientation', this._onDeviceOrientation, true);
     this.gyroActive = false;
     this.followTip = true;
+    this.mugView = false;
     this.mode = 'pointer';
     this._clearGesture();
     this.flow = 0;
@@ -447,6 +466,7 @@ export class PitcherController {
   calibrateGyro() {
     this.motion.reset();
     this.world?.reset();
+    this.dualWorld?.resetCalibration();
     this._clearGesture();
     this.isPouring = false;
     this.targetCx = 0;
@@ -502,11 +522,16 @@ export class PitcherController {
       this._wiggleX += (this._targetWiggleX - this._wiggleX) * (1 - Math.exp(-20 * safeDt));
     }
 
-    const pose = this.world?.read(performance.now());
+    const pose = this.dualWorld
+      ? this.dualWorld.read(performance.now())
+      : this.world?.read(performance.now());
     if (pose?.height != null) {
       this.targetCx = pose.cx;
       this.targetCy = pose.cy;
       this.height = this.targetHeight = pose.height;
+    }
+    if (pose?.cupAngle != null) {
+      this.cupAngle = this.targetCupAngle = pose.cupAngle;
     }
     let desiredFlow = 0;
     const wasPouring = this.isPouring;
@@ -585,7 +610,10 @@ export class PitcherController {
     const [localHeadX, localHeadY] = toLocal(this.headingX, this.headingY);
 
     return {
-      tipView: this.gyroActive && this.followTip,
+      tipView: this.gyroActive && this.followTip && !this.mugView,
+      mugView: this.gyroActive && this.mugView,
+      dual: !!this.dualWorld,
+      mugTiltDeg: pose?.mugTiltDeg ?? null,
       tracking: pose?.status,
       pitchDegrees: pose?.pitch,
       active: this.flow > 0.015,

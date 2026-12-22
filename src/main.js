@@ -12,7 +12,7 @@ import {
   PHYSICS_SLIDERS,
 } from './physicsConfig.js';
 import { createCameraControls, currentPreset } from './cameraControls.js';
-import { cupScreenToViewportNorm, updateCameraFromPhysics } from './cup3d.js';
+import { cupScreenToViewportNorm, getCupTiltState, updateCameraFromPhysics } from './cup3d.js';
 import { MobileRenderScale } from './renderScale.js';
 import { MilkFluidEngine } from './fluidEngine.js';
 import { PitcherController } from './pitcherControls.js';
@@ -37,6 +37,7 @@ let activeView = 'map'; // 'map' | 'game'
 let currentLevel = CAMPAIGN_LEVELS[0];
 let fillLevel = INITIAL_FILL;
 let hasOverfilled = false;
+let overfillReason = 'fill'; // 'fill' | 'tilt'
 let spillAmount = 0;
 let overflowModalTimer = null;
 let mapToastTimer = null;
@@ -48,6 +49,7 @@ const worldMapScroll = document.getElementById('worldMapScroll');
 const mapTotalStars = document.getElementById('mapTotalStars');
 const mapToast = document.getElementById('mapToast');
 const btnFreePour = document.getElementById('btnFreePour');
+const btnMapDual = document.getElementById('btnMapDual');
 
 // DOM References — Zero-UI Immersive Stage
 const gameView = document.getElementById('gameView');
@@ -58,6 +60,7 @@ const overlayCanvas = document.getElementById('overlayCanvas');
 const btnBackMap = document.getElementById('btnBackMap');
 const preview = document.getElementById('levelPreview');
 const previewArt = document.getElementById('previewArt');
+const btnDual = document.getElementById('btnDual');
 const btnMode = document.getElementById('btnMode');
 const modeIconEl = document.getElementById('modeIcon');
 const btnCalibrate = document.getElementById('btnCalibrate');
@@ -81,6 +84,13 @@ const gyroModal = document.getElementById('gyroModal');
 const gyroModalMsg = document.getElementById('gyroModalMsg');
 const btnEnableGyro = document.getElementById('btnEnableGyro');
 const btnCancelGyro = document.getElementById('btnCancelGyro');
+
+const dualModal = document.getElementById('dualModal');
+const dualModalStatus = document.getElementById('dualModalStatus');
+const btnRoleMug = document.getElementById('btnRoleMug');
+const btnRolePitcher = document.getElementById('btnRolePitcher');
+const btnDualDisconnect = document.getElementById('btnDualDisconnect');
+const btnDualClose = document.getElementById('btnDualClose');
 
 const scoreModal = document.getElementById('scoreModal');
 const scoreLevelNameEl = document.getElementById('scoreLevelName');
@@ -106,14 +116,18 @@ try {
 
 const phone = navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
 const ar = window.webkit?.messageHandlers?.worldTracking;
+const dualAr = window.webkit?.messageHandlers?.dualTracking;
 const mobileScale = phone || ar ? new MobileRenderScale() : null;
 const trackingInfo = document.getElementById('trackingInfo');
 const trackingHint = document.getElementById('trackingHint');
 const centerWorld = document.getElementById('centerWorld');
 let preferMotion = (ar || phone) && !new URLSearchParams(location.search).has('bench');
+let dualSession = { role: 'none', connected: false, peerName: '', status: '' };
+let lastHudPush = 0;
 const heightControl = document.getElementById('touchHeight');
 const heightRange = document.getElementById('heightRange');
 const heightValue = document.getElementById('heightValue');
+const mugTiltValue = document.getElementById('mugTiltValue');
 const aimDot = document.getElementById('aimDot');
 const flowValue = document.getElementById('flowValue');
 const gyroInstructions = gyroModalMsg.textContent;
@@ -173,14 +187,40 @@ function refreshWorldMap(journey) {
 }
 
 function stopMotion() {
-  if (pitcher.world) ar.postMessage('stop');
+  if (pitcher.world) ar?.postMessage('stop');
+  if (pitcher.dualWorld) dualAr?.postMessage({ type: 'pause' });
   pitcher.disableGyroMode();
 }
 
 function startWorld() {
   preferMotion = true;
+  if (dualSession.role === 'mug' && dualSession.connected) {
+    pitcher.enableDualWorldMode();
+    dualAr?.postMessage({ type: 'resume' });
+    return;
+  }
   pitcher.enableWorldMode();
-  ar.postMessage('start');
+  ar?.postMessage('start');
+}
+
+function syncDualUI() {
+  if (!dualAr) return;
+  const active = dualSession.role !== 'none';
+  btnMapDual.hidden = false;
+  btnDual.hidden = false;
+  btnMapDual.classList.toggle('active', dualSession.connected);
+  btnDual.classList.toggle('active', dualSession.connected);
+  btnMapDual.textContent = dualSession.connected ? '2-Phone ✓' : active ? 'Pairing…' : '2-Phone';
+  btnDualDisconnect.hidden = !active;
+  if (dualSession.connected) {
+    dualModalStatus.textContent =
+      `Connected to ${dualSession.peerName || 'iPhone'} (${dualSession.role === 'mug' ? 'Mug in this hand' : 'Pitcher controller'}).`;
+  } else if (dualSession.status) {
+    dualModalStatus.textContent = dualSession.status;
+  } else {
+    dualModalStatus.textContent =
+      'Use two iPhones together over peer-to-peer ARKit — hold the Mug phone in one hand and pour with the Pitcher phone in the other.';
+  }
 }
 
 if (ar) {
@@ -197,6 +237,51 @@ if (ar) {
     controlWhisper.textContent = data === 'denied'
       ? 'Enable Camera in Settings for AR. Drag to pour with touch.'
       : 'AR tracking unavailable. Drag to pour with touch.';
+  };
+}
+
+if (dualAr) {
+  syncDualUI();
+  window.cremaDualState = (state) => {
+    dualSession = {
+      role: state?.role || 'none',
+      connected: !!state?.connected,
+      peerName: state?.peerName || '',
+      status: state?.status || '',
+    };
+    syncDualUI();
+    if (dualSession.role === 'mug' && dualSession.connected) {
+      dualModal.hidden = true;
+      if (activeView === 'game') {
+        ar?.postMessage('stop');
+        pitcher.enableDualWorldMode();
+        dualAr.postMessage({ type: 'resume' });
+      }
+    } else if (pitcher.dualWorld && (!dualSession.connected || dualSession.role !== 'mug')) {
+      pitcher.disableGyroMode();
+      if (activeView === 'game' && preferMotion && ar && dualSession.role === 'none') {
+        startWorld();
+      }
+    }
+    syncControlUI();
+  };
+
+  window.cremaDualPose = (role, data) => {
+    if (!pitcher.dualWorld) return;
+    const now = performance.now();
+    if (role === 'mug') pitcher.dualWorld.receiveMug(data, now);
+    else if (role === 'pitcher') pitcher.dualWorld.receivePitcher(data, now);
+  };
+
+  window.cremaDualCommand = (cmd) => {
+    if (activeView !== 'game') return;
+    if (cmd === 'sync') centerPitcher();
+    else if (cmd === 'reset') {
+      sound('reset');
+      resetCup();
+    } else if (cmd === 'serve' && currentLevel.scored && !hasOverfilled && fillLevel >= 0.48) {
+      serveCup();
+    }
   };
 }
 
@@ -284,8 +369,8 @@ function openLevel(level) {
   gameView.hidden = false;
   resetCup();
   if (level.scored && !phone && !ar) camera.startIntro();
-  if (preferMotion && !pitcher.gyroActive) {
-    if (ar) startWorld();
+  if ((preferMotion || (dualSession.role === 'mug' && dualSession.connected)) && !pitcher.gyroActive) {
+    if (ar || dualAr) startWorld();
     else void pitcher.enableGyroMode();
   }
   resizeCanvases();
@@ -299,13 +384,19 @@ function resetCup() {
   }
   fillLevel = INITIAL_FILL;
   hasOverfilled = false;
+  overfillReason = 'fill';
   spillAmount = 0;
   scoreModal.hidden = true;
   scoreTotalEl.classList.remove('is-loss');
   btnServe.hidden = true;
   controlWhisper.classList.remove('faded');
   engine.reset();
+  const savedDualOrigin = pitcher.dualWorld?.origin ? { ...pitcher.dualWorld.origin } : null;
   pitcher.resetPosition();
+  if (savedDualOrigin && pitcher.dualWorld) {
+    savedDualOrigin.startCupAngle = currentLevel.startAngle ?? 0;
+    pitcher.dualWorld.origin = savedDualOrigin;
+  }
   syncControlUI();
 }
 
@@ -414,11 +505,13 @@ function syncPhysicsSlidersUI() {
 function syncControlUI() {
   camera.syncButton();
   const isGyro = pitcher.mode === 'gyro';
+  const hasWorld = !!(pitcher.world || pitcher.dualWorld);
   btnMode.classList.toggle('active', isGyro);
-  trackingInfo.hidden = !pitcher.world;
-  heightControl.querySelector('.height-options').hidden = !!pitcher.world;
-  heightValue.hidden = !pitcher.world;
-  modeIconEl.textContent = pitcher.world ? 'AR' : isGyro ? '📱' : '☝';
+  trackingInfo.hidden = !hasWorld;
+  heightControl.querySelector('.height-options').hidden = hasWorld;
+  heightValue.hidden = !hasWorld;
+  mugTiltValue.hidden = !pitcher.dualWorld;
+  modeIconEl.textContent = pitcher.dualWorld ? '2AR' : pitcher.world ? 'AR' : isGyro ? '📱' : '☝';
   btnCalibrate.hidden = !isGyro;
   heightControl.hidden = !phone && !isGyro;
   heightRange.value = pitcher.baseHeightSetting;
@@ -429,7 +522,9 @@ function syncControlUI() {
   for (const el of [cameraPresetRowEl, cameraSlidersEl, document.getElementById('cameraTitle')]) {
     el.hidden = isGyro;
   }
-  if (pitcher.world) {
+  if (pitcher.dualWorld) {
+    controlWhisper.textContent = 'Tilt & spin the Mug phone · Move & tilt the Pitcher phone to pour';
+  } else if (pitcher.world) {
     controlWhisper.textContent = 'Move to aim · Lower to draw · Lift to cut · Tilt forward to pour';
   } else if (isGyro) {
     controlWhisper.textContent = 'Drag to aim · Tilt to pour · Spread to lower · Pinch to lift';
@@ -460,7 +555,9 @@ function showOverfillLossModal() {
   scoreTotalEl.textContent = 'SPILLED!';
   scoreTotalEl.classList.add('is-loss');
   scoreNoteEl.textContent =
-    'Coffee spilled over the rim! Watch the cup level out and stop pouring right as it reaches the lip.';
+    overfillReason === 'tilt'
+      ? 'Coffee spilled over the tilted rim! Slowly level the Mug phone flat as the cup fills.'
+      : 'Coffee spilled over the rim! Watch the cup level out and stop pouring right as it reaches the lip.';
 
   drawSnapshotAsLatte(scoreYoursCanvas, snapshot);
   if (currentLevel.scored) {
@@ -588,8 +685,33 @@ btnCancelGyro.addEventListener('click', () => {
   gyroModal.hidden = true;
 });
 
+function openDualModal() {
+  syncDualUI();
+  dualModal.hidden = false;
+}
+btnMapDual?.addEventListener('click', openDualModal);
+btnDual?.addEventListener('click', openDualModal);
+btnDualClose?.addEventListener('click', () => { dualModal.hidden = true; });
+btnRoleMug?.addEventListener('click', () => {
+  dualAr?.postMessage({ type: 'hostMug' });
+});
+btnRolePitcher?.addEventListener('click', () => {
+  dualModal.hidden = true;
+  dualAr?.postMessage({ type: 'joinPitcher' });
+});
+btnDualDisconnect?.addEventListener('click', () => {
+  dualAr?.postMessage({ type: 'disconnect' });
+  dualModal.hidden = true;
+});
+
 function centerPitcher() {
-  if (pitcher.world) {
+  if (pitcher.dualWorld) {
+    if (pitcher.dualWorld.center(performance.now(), pitcher.cupAngle)) {
+      pitcher.flow = 0;
+      pitcher.isPouring = false;
+      sound('pick');
+    }
+  } else if (pitcher.world) {
     if (pitcher.world.center(performance.now())) {
       pitcher.flow = 0;
       pitcher.isPouring = false;
@@ -601,8 +723,9 @@ centerWorld.addEventListener('click', centerPitcher);
 
 const trackingHints = {
   limited: 'Pour paused. Slowly move the camera over a well-lit, textured surface.',
-  ready: 'Hold your phone upright at a comfortable angle. Set center to start 10 cm above the coffee.',
-  outside: 'Pour paused. Move the dot back inside the cup.',
+  waiting_pitcher: 'Waiting for Pitcher iPhone tracking… Move the Pitcher phone over a well-lit surface.',
+  ready: 'Hold the pitcher ~10 cm above the mug. Tap Set center to sync.',
+  outside: 'Pour paused. Move the spout back inside the cup.',
   tracking: 'Tracking · Tap ⌖ to recenter',
 };
 
@@ -703,7 +826,7 @@ function frame(now) {
   lastFrameTime = now;
 
   if (activeView === 'game') {
-    if (pitcher.gyroActive && (!gyroModal.hidden || !scoreModal.hidden || !physicsDrawer.hidden)) {
+    if (pitcher.gyroActive && (!gyroModal.hidden || !dualModal.hidden || !scoreModal.hidden || !physicsDrawer.hidden)) {
       pourSound(0);
       // Freeze play while adjusting settings or looking at the result.
       requestAnimationFrame(frame);
@@ -713,9 +836,10 @@ function frame(now) {
     camera.advanceIntro(now);
     const pour = pitcher.update(dt, fillLevel);
     pourSound(pour.active && !document.hidden && scoreModal.hidden ? pour.flow : 0,pour.height);
+    const tiltState = pour.mugTiltDeg != null ? getCupTiltState(fillLevel, pour.mugTiltDeg) : null;
 
     if (pour.tracking) {
-      const hint = trackingHints[pour.tracking];
+      const hint = trackingHints[pour.tracking] || trackingHints.limited;
       if (trackingHint.textContent !== hint) trackingHint.textContent = hint;
       centerWorld.hidden = pour.tracking !== 'ready';
     }
@@ -726,30 +850,60 @@ function frame(now) {
       }
       const rate = Math.round(pour.flow * 100) + '% flow';
       if (flowValue.value !== rate) flowValue.value = rate;
-      if (pitcher.world) {
+      if (pitcher.world || pitcher.dualWorld) {
         const label = (heightNormToInches(pour.height) * 2.54).toFixed(1) + ' cm';
         if (heightValue.value !== label) heightValue.value = label;
+      }
+      if (tiltState) {
+        const tiltLabel = `${Math.round(tiltState.tiltDeg)}° / ${Math.round(tiltState.maxSafeTiltDeg)}°`;
+        if (mugTiltValue.value !== tiltLabel) mugTiltValue.value = tiltLabel;
+        mugTiltValue.classList.toggle('is-warn', tiltState.tiltDeg > tiltState.maxSafeTiltDeg - 4);
       }
     }
 
     const floatFactor = engine.computeFloatFactor(pour.height, pour.flow);
 
+    const triggerSpill = (reason) => {
+      overfillReason = reason;
+      if (reason === 'fill') fillLevel = 1.015;
+      sound('spill');
+      hasOverfilled = true;
+      pitcher.locked = true;
+      btnServe.hidden = true;
+      if (currentLevel.scored) {
+        // Give 1.85s so the player watches the 3D coffee crest over the rim,
+        // cascade in glossy rivulets down the mug sides, and pool onto the oak counter!
+        overflowModalTimer = setTimeout(() => {
+          if (hasOverfilled) showOverfillLossModal();
+        }, 1850);
+      }
+    };
+
     if (pour.active && !hasOverfilled) {
       fillLevel += engine.addedFill(dt, pour);
-      if (fillLevel >= 1.005) {
-        fillLevel = 1.015;
-        sound('spill');
-        hasOverfilled = true;
-        pitcher.locked = true;
-        btnServe.hidden = true;
-        if (currentLevel.scored) {
-          // Give 1.85s so the player watches the 3D coffee crest over the rim,
-          // cascade in glossy rivulets down the mug sides, and pool onto the oak counter!
-          overflowModalTimer = setTimeout(() => {
-            if (hasOverfilled) showOverfillLossModal();
-          }, 1850);
-        }
-      }
+      if (fillLevel >= 1.005) triggerSpill('fill');
+    }
+    if (!hasOverfilled && tiltState && (pour.tracking === 'tracking' || pour.tracking === 'outside') && tiltState.spilling) {
+      triggerSpill('tilt');
+    }
+
+    if (pitcher.dualWorld && dualAr && now - lastHudPush > 65) {
+      lastHudPush = now;
+      dualAr.postMessage({
+        type: 'hud',
+        levelName: currentLevel.name,
+        tracking: pour.tracking || 'limited',
+        heightCm: +(heightNormToInches(pour.height) * 2.54).toFixed(1),
+        flow: +pour.flow.toFixed(2),
+        pitchDeg: Math.round(pour.pitchDegrees ?? 0),
+        cx: +pour.screenCx.toFixed(3),
+        cy: +pour.screenCy.toFixed(3),
+        fillPct: Math.min(100, Math.round(fillLevel * 100)),
+        mugTiltDeg: Math.round(tiltState?.tiltDeg ?? 0),
+        maxSafeTiltDeg: Math.round(tiltState?.maxSafeTiltDeg ?? 36),
+        spilled: hasOverfilled,
+        canServe: !!(currentLevel.scored && !hasOverfilled && fillLevel >= 0.48),
+      });
     }
 
     if (hasOverfilled) {
@@ -776,7 +930,7 @@ window.__cremaLab = {
   getState: () => ({
     activeView,
     fillLevel,
-    mode: pitcher.world ? 'arkit' : pitcher.mode,
+    mode: pitcher.dualWorld ? 'dual-arkit' : pitcher.world ? 'arkit' : pitcher.mode,
     x: pitcher.cx, y: pitcher.cy,
     height: pitcher.height,
     flow: pitcher.flow,

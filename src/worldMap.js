@@ -92,11 +92,16 @@ export function setupCasting(refresh) {
   const casting = document.getElementById('casting');
   const change = document.getElementById('changeBarista');
   const map = document.getElementById('mapView');
+  const title = map.querySelector('.brand-title');
   let saved;
   try { saved = localStorage.getItem('crema.barista'); } catch {}
   const index = baristas.findIndex(b=>b.id===saved);
   if (index >= 0) selected = index;
-  change.innerHTML = sprite(selected);
+  const applyBarista = () => {
+    change.innerHTML = sprite(selected);
+    if (title) title.textContent = baristas[selected].name;
+  };
+  applyBarista();
   casting.innerHTML = landscape() + `<div class="roster">
     <div class="eyebrow">★ &nbsp; Crema Lab &nbsp; ★</div>
     <h1 id="castingTitle">Pick your barista</h1>
@@ -117,7 +122,7 @@ export function setupCasting(refresh) {
     selected = i;
     try { localStorage.setItem('crema.barista',baristas[i].id); } catch {}
     sound('pick');
-    change.innerHTML = sprite(i);
+    applyBarista();
     casting.hidden = true;
     map.inert = false;
     previousStop = -1;

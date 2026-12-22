@@ -24,6 +24,7 @@
         </div>
         <div class="map-header-right">
           <div class="stars-pill" id="mapTotalStars">★ 0 / 50</div>
+          <button id="btnMapDual" class="pill-btn" title="Pair two iPhones (Mug + Pitcher)" hidden>2-Phone</button>
           <button id="btnFreePour" class="pill-btn" title="Open Free Pour Sandbox">Free Pour</button>
         </div>
       </header>
@@ -47,6 +48,7 @@
         <button id="btnBackMap" class="ghost-btn ghost-tl" title="Back to World Map (Esc)">←</button>
 
         <div class="ghost-tr">
+          <button id="btnDual" class="ghost-btn" title="Two-iPhone Mug &amp; Pitcher Mode" hidden>2📱</button>
           <button id="btnMode" class="ghost-btn" title="Switch touch / tilt"><span id="modeIcon">☝</span></button>
           <button id="btnCalibrate" class="ghost-btn" title="Center tip and reset tilt" hidden>⌖</button>
           <button id="btnReset" class="ghost-btn" title="Fresh Espresso Shot (R)">↺</button>
@@ -74,6 +76,7 @@
         <div id="touchHeight" hidden>
           <div class="height-readout">
             <output id="heightValue" for="heightRange" aria-live="off"></output>
+            <output id="mugTiltValue" aria-live="off" hidden></output>
             <output id="flowValue" aria-live="off"></output>
             <span id="aimMap" aria-hidden="true" hidden><i id="aimDot"></i></span>
           </div>
@@ -142,6 +145,29 @@
         <button id="exampleClose" class="serve-btn" autofocus>Done</button>
       </div>
     </dialog>
+
+    <!-- Two-iPhone Dual-Hand Pairing Modal (iOS App Only) -->
+    <div id="dualModal" class="modal-backdrop" hidden>
+      <div class="modal-card">
+        <h3>Two-iPhone Barista Mode</h3>
+        <p id="dualModalStatus">
+          Use two iPhones together over peer-to-peer ARKit — hold the Mug phone in one hand and pour with the Pitcher phone in the other.
+        </p>
+        <div class="gyro-tips">
+          <div><strong>Mug iPhone</strong> → Displays the cup in your hand. Tilt toward the pitcher at the start, level flat as it fills, and spin to rotate.</div>
+          <div><strong>Pitcher iPhone</strong> → Streams 1:1 3D movement, height &amp; pour tilt with a live height/flow HUD.</div>
+          <div><strong>Sync</strong> → Hold the Pitcher ~10 cm above the Mug and tap <strong>Set center</strong> on either phone.</div>
+        </div>
+        <div class="modal-actions dual-role-actions">
+          <button id="btnRoleMug" class="serve-btn" type="button">This iPhone = Mug</button>
+          <button id="btnRolePitcher" class="serve-btn" type="button">This iPhone = Pitcher</button>
+        </div>
+        <div class="modal-actions">
+          <button id="btnDualDisconnect" class="secondary-btn" type="button" hidden>Disconnect</button>
+          <button id="btnDualClose" class="secondary-btn" type="button">Close</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Gyro Permission Modal -->
     <div id="gyroModal" class="modal-backdrop" hidden>
