@@ -66,7 +66,7 @@ export function resultCard(level, pour, {total, stars, passed, spilled}) {
   }
   const outcome = passed ? 'Passed' : 'Try again';
   label(spilled ? 'Spilled!' : total + '%  ·  ' + outcome, 949, '64px Georgia, serif', passed ? '#236658' : '#ac352d');
-  label('Crema Lab', 1023, '42px Georgia, serif');
+  label('Latte Art Throwdown', 1023, '42px Georgia, serif');
   return canvas;
 }
 
@@ -88,7 +88,7 @@ export function prepareResultShare(level, pour, result) {
       }
 
       const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
-      const file = new File([bytes], 'crema-lab-' + level.id + '.png', {type:'image/png'});
+      const file = new File([bytes], 'latte-art-throwdown-' + level.id + '.png', {type:'image/png'});
       if (navigator.share && navigator.canShare?.({files:[file]})) {
         button.disabled = true;
         try {

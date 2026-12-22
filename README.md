@@ -1,4 +1,4 @@
-# Crema Lab
+# Latte Art Throwdown
 
 Run `npm run dev` and open [localhost:5173](http://localhost:5173). The game uses native JavaScript modules and WebGL 2. It has no npm dependencies.
 

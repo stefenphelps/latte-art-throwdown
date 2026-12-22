@@ -1,11 +1,11 @@
-# Crema Lab for iPhone
+# Latte Art Throwdown for iPhone
 
-Open [CremaLab.xcodeproj](CremaLab.xcodeproj) in Xcode. The iPhone target uses SwiftUI and ARKit for tracking and WKWebView for the shared WebGL game. The target copies the repository's index.html, styles.css and src directory into the app on build. No web server, external packages or network connection are needed. Progress is local to the app and separate from Safari.
+Open [LatteArtThrowdown.xcodeproj](LatteArtThrowdown.xcodeproj) in Xcode. The iPhone target uses SwiftUI and ARKit for tracking and WKWebView for the shared WebGL game. The target copies the repository's index.html, styles.css and src directory into the app on build. No web server, external packages or network connection are needed. Progress is local to the app and separate from Safari.
 
 ## Run on a device
 
 1. Connect a world-tracking capable iPhone with iOS 16 or later. Select it as the run destination. ARKit needs a physical device.
-2. Select the CremaLab target, open Signing & Capabilities and choose your team. Change the bundle identifier if Xcode reports that it is unavailable. Enable Developer Mode on the phone if requested.
+2. Select the LatteArtThrowdown target, open Signing & Capabilities and choose your team. Change the bundle identifier if Xcode reports that it is unavailable. Enable Developer Mode on the phone if requested.
 3. Run the app, select Free Pour and allow camera access. In portrait, point the rear camera toward a well-lit textured surface. Move slowly until **Set center** appears.
 4. Hold the phone at a comfortable angle with the screen toward you. Tap **Set center** to place the tip 10 cm above the center of the coffee. Keep room underneath to lower the phone.
 5. Move the phone to aim. Tilt the top away from you to pour. Lower to draw foam, lift to cut and return to your initial angle to stop. Tap ⌖ to recenter. Tap **AR** to switch to touch. Returning to the map stops tracking.
@@ -22,7 +22,7 @@ Test tracking loss by covering the rear camera until tracking pauses. Restore th
 
 You can pair two iPhones peer-to-peer over MultipeerConnectivity (no server or Wi-Fi router required) so one hand holds the Mug and the other hand holds the Pitcher:
 
-1. Install and open Crema Lab on both iPhones.
+1. Install and open Latte Art Throwdown on both iPhones.
 2. On the **Mug iPhone** (cup hand), tap **2-Phone** in the top corner (or **2📱** in a level) and choose **This iPhone = Mug**. Open any level or Free Pour.
 3. On the **Pitcher iPhone** (pouring hand), tap **2-Phone** and choose **This iPhone = Pitcher**. The phones discover and pair automatically over local Wi-Fi Direct / Bluetooth, and the Pitcher phone switches to the live **Pitcher Controller** HUD.
 4. Hold the **Mug iPhone** face-up in your cup hand (tilted slightly toward the pitcher at the start) and hold the **Pitcher iPhone** ~10 cm above the center of the Mug screen. Tap **Set Center / Sync Both** on either phone.
@@ -38,7 +38,7 @@ Run from the repository root.
 
 ```sh
 node --test tests/*.test.js
-xcodebuild -project ios/CremaLab.xcodeproj -scheme CremaLab -configuration Release -destination generic/platform=iOS -derivedDataPath /tmp/crema-ios-dd CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project ios/LatteArtThrowdown.xcodeproj -scheme LatteArtThrowdown -configuration Release -destination generic/platform=iOS -derivedDataPath /tmp/latte-art-ios-dd CODE_SIGNING_ALLOWED=NO build
 ```
 
 The unsigned build checks compilation and packaging. Use the device steps above for real tracking.

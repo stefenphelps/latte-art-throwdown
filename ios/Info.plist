@@ -6,8 +6,8 @@
   <false/>
   <key>NSBonjourServices</key>
   <array>
-    <string>_cremalab-ar._tcp</string>
-    <string>_cremalab-ar._udp</string>
+    <string>_latteart-ar._tcp</string>
+    <string>_latteart-ar._udp</string>
   </array>
   <key>UILaunchScreen</key>
   <dict>

@@ -66,7 +66,7 @@ export const shops = [
 ];
 
 const freePour = {
-  name: 'Crema Lab', theme: 'lab', sign: 'CREMA LAB',
+  name: 'Latte Art Throwdown', theme: 'lab', sign: 'THROWDOWN',
   accent: '#236658', wall: '#fff4d9', enamel: '#000000',
   surface: '#daa878', bag: '#226a60', ink: '#fff4d9',
   origin: 'HOUSE BLEND', symbol: 'star',

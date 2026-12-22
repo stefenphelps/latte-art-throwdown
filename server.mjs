@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const httpPort = Number(process.env.PORT) || 5173;
 const httpsPort = Number(process.env.HTTPS_PORT) || 5443;
-const customBonjourHost = 'cremalab.local';
+const customBonjourHost = 'throwdown.local';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -103,8 +103,8 @@ function ensureAppleCompliantCerts(bonjourHost, ipv4, ipv6) {
           'x509_extensions = v3_ca',
           'prompt = no',
           '[dn]',
-          'CN = Crema Lab Dev Root CA',
-          'O = Crema Lab Local',
+          'CN = Latte Art Throwdown Dev Root CA',
+          'O = Latte Art Throwdown Local',
           '[v3_ca]',
           'subjectKeyIdentifier = hash',
           'authorityKeyIdentifier = keyid:always,issuer',
@@ -186,7 +186,7 @@ function handleRequest(req, res) {
     const buf = fs.readFileSync(caDerPathGlobal);
     res.writeHead(200, {
       'Content-Type': 'application/x-x509-ca-cert',
-      'Content-Disposition': 'attachment; filename="CremaLab-CA.cer"',
+      'Content-Disposition': 'attachment; filename="LatteArtThrowdown-CA.cer"',
       'Content-Length': buf.length,
       'Cache-Control': 'no-store',
     });
@@ -260,7 +260,7 @@ function startBonjourAds(ipv4) {
   try {
     const proxyHttps = spawn(
       'dns-sd',
-      ['-P', 'Crema Lab', '_https._tcp', 'local', String(httpsPort), customBonjourHost, ipv4, 'path=/'],
+      ['-P', 'Latte Art Throwdown', '_https._tcp', 'local', String(httpsPort), customBonjourHost, ipv4, 'path=/'],
       { stdio: ['ignore', 'pipe', 'pipe'] }
     );
     proxyHttps.stdout.on('data', (d) => {
@@ -307,7 +307,7 @@ try {
 }
 
 httpServer.listen({ port: httpPort, host: '::', ipv6Only: false }, () => {
-  console.log(`\n  ☕ Crema Lab — Latte Art (Dual-Stack + iOS SecTrust CA v3)`);
+  console.log(`\n  ☕ Latte Art Throwdown (Dual-Stack + iOS SecTrust CA v3)`);
   console.log(`  ──────────────────────────────────────────────────────────`);
   console.log(`  HTTP (Bonjour):           http://${bonjourHost}:${httpPort}`);
   console.log(`  HTTPS (Mac Bonjour):      https://${bonjourHost}:${httpsPort}`);

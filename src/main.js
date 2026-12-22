@@ -1,4 +1,4 @@
-// Crema Lab — Candy-Crush World Map + Zero-UI Realistic 3D Café Tabletop
+// Latte Art Throwdown — Candy-Crush World Map + Zero-UI Realistic 3D Café Tabletop
 
 import {prepareResultShare} from './resultShare.js';
 import {playExample} from './examplePlayer.js';

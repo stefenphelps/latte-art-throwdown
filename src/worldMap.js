@@ -103,7 +103,7 @@ export function setupCasting(refresh) {
   };
   applyBarista();
   casting.innerHTML = landscape() + `<div class="roster">
-    <div class="eyebrow">★ &nbsp; Crema Lab &nbsp; ★</div>
+    <div class="eyebrow">★ &nbsp; Latte Art Throwdown &nbsp; ★</div>
     <h1 id="castingTitle">Pick your barista</h1>
     <p>Ten cafés. Ten pours. One apron.</p>
     <div class="auditions">${baristas.map((b,i)=>`

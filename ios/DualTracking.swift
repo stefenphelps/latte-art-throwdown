@@ -11,7 +11,7 @@ enum DualRole: String {
 }
 
 struct PitcherHudState: Codable, Equatable {
-    var levelName: String = "Crema Lab"
+    var levelName: String = "Latte Art Throwdown"
     var tracking: String = "ready"
     var heightCm: Double = 10.0
     var flow: Double = 0.0
@@ -26,13 +26,13 @@ struct PitcherHudState: Codable, Equatable {
 }
 
 // Peer-to-peer MultipeerConnectivity + dual-hand ARKit coordinator.
-// - Mug phone advertises "cremalab-ar", runs its own ARSession for mug pose/tilt/spin,
+// - Mug phone advertises "latteart-ar", runs its own ARSession for mug pose/tilt/spin,
 //   and forwards both poses into the shared WebGL game.
 // - Pitcher phone browses & connects automatically, runs its own 60 Hz ARSession, streams
 //   compact 37-byte binary poses to the Mug phone, and shows a native SwiftUI Pitcher HUD.
 @MainActor
 final class DualCoordinator: NSObject, ObservableObject {
-    static let serviceType = "cremalab-ar"
+    static let serviceType = "latteart-ar"
 
     private enum PacketTag: UInt8 {
         case pitcherPose = 1
@@ -105,7 +105,7 @@ final class DualCoordinator: NSObject, ObservableObject {
         teardownPeerAndAR()
         onPauseSoloTracking?()
         role = .mug
-        statusText = "Waiting for Pitcher iPhone… Open Crema Lab on your second iPhone and pick Pitcher."
+        statusText = "Waiting for Pitcher iPhone… Open Latte Art Throwdown on your second iPhone and pick Pitcher."
         let session = makeMCSession()
         mcSession = session
         let adv = MCNearbyServiceAdvertiser(peer: myPeerID, discoveryInfo: ["role": "mug"], serviceType: Self.serviceType)
@@ -120,7 +120,7 @@ final class DualCoordinator: NSObject, ObservableObject {
         onPauseSoloTracking?()
         role = .pitcher
         hud = PitcherHudState()
-        statusText = "Searching for Mug iPhone… Open Crema Lab on your Mug iPhone and pick Mug."
+        statusText = "Searching for Mug iPhone… Open Latte Art Throwdown on your Mug iPhone and pick Mug."
         let session = makeMCSession()
         mcSession = session
         let br = MCNearbyServiceBrowser(peer: myPeerID, serviceType: Self.serviceType)
@@ -265,7 +265,7 @@ final class DualCoordinator: NSObject, ObservableObject {
     private func sendHudFromMug(_ dict: [String: Any]) {
         guard role == .mug, let session = mcSession, !session.connectedPeers.isEmpty else { return }
         let state = PitcherHudState(
-            levelName: dict["levelName"] as? String ?? "Crema Lab",
+            levelName: dict["levelName"] as? String ?? "Latte Art Throwdown",
             tracking: dict["tracking"] as? String ?? "ready",
             heightCm: (dict["heightCm"] as? NSNumber)?.doubleValue ?? 10.0,
             flow: (dict["flow"] as? NSNumber)?.doubleValue ?? 0.0,
