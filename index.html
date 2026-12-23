@@ -19,7 +19,7 @@
           <button class="brand-mark" id="changeBarista" aria-label="Change barista" title="Change barista"></button>
           <div>
             <h1 class="brand-title">Latte Art Throwdown</h1>
-            <span class="brand-sub">Earn 3★ to unlock the next pour</span>
+            <span class="brand-sub" id="mapRankSub">Apprentice · Earn 3★ to unlock the next pour</span>
           </div>
         </div>
         <div class="map-header-right">
@@ -46,14 +46,24 @@
           <span id="pourBarista" aria-hidden="true"></span>
           <span><img id="cafeLogo" alt="" hidden><b id="cafeName"></b><span id="pourName"></span></span>
         </div>
-        <button id="btnBackMap" class="ghost-btn ghost-tl" title="Back to World Map (Esc)">←</button>
+        <button id="btnBackMap" class="ghost-btn ghost-tl" aria-label="Back to World Map" title="Back to World Map (Esc)">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m6-7-7 7 7 7"/></svg>
+        </button>
 
         <div class="ghost-tr">
-          <button id="btnDual" class="ghost-btn" title="Two-iPhone Mug &amp; Pitcher Mode" hidden>2📱</button>
-          <button id="btnMode" class="ghost-btn" title="Switch touch / tilt"><span id="modeIcon">☝</span></button>
-          <button id="btnCalibrate" class="ghost-btn" title="Center tip and reset tilt" hidden>⌖</button>
-          <button id="btnReset" class="ghost-btn" title="Fresh Espresso Shot (R)">↺</button>
-          <button id="btnPhysics" class="ghost-btn" title="Milk Physics Lab">⚙</button>
+          <button id="btnDual" class="ghost-btn" aria-label="Two-iPhone Mug and Pitcher Mode" title="Two-iPhone Mug &amp; Pitcher Mode" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="8" height="15" rx="2"/><rect x="13" y="5" width="8" height="15" rx="2"/></svg>
+          </button>
+          <button id="btnMode" class="ghost-btn" aria-label="Switch touch or motion controls" title="Switch touch / tilt"><span id="modeIcon"></span></button>
+          <button id="btnCalibrate" class="ghost-btn" aria-label="Recenter pitcher and reset tilt" title="Center tip and reset tilt" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+          </button>
+          <button id="btnReset" class="ghost-btn" aria-label="Pour fresh espresso shot" title="Fresh Espresso Shot (R)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+          <button id="btnPhysics" class="ghost-btn" aria-label="Open Camera and Milk Physics Lab" title="Milk Physics Lab">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
         </div>
 
         <!-- Subtle Controls Whisper (fades out completely once you start pouring!) -->
@@ -118,9 +128,13 @@
         </div>
 
         <div id="turnCup" aria-label="Cup rotation" role="group">
-          <button type="button" aria-label="Rotate cup left" data-turn="-15">↶</button>
+          <button type="button" aria-label="Rotate cup counter-clockwise" data-turn="-15">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
           <output id="cupDegrees" aria-live="off">0°</output>
-          <button type="button" aria-label="Rotate cup right" data-turn="15">↷</button>
+          <button type="button" aria-label="Rotate cup clockwise" data-turn="15">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          </button>
         </div>
         <div id="touchHeight" hidden>
           <div class="height-readout">
@@ -141,7 +155,48 @@
           </div>
         </div>
 
-        <button id="btnServe" class="ghost-serve-btn" hidden title="Serve Latte (Enter)">Serve ✓</button>
+        <!-- Bottom-Left Target Reference Peek + Subtle Live Pour Zone Telemetry -->
+        <div id="pourDock" class="pour-dock">
+          <div id="targetPeekPopover" class="target-peek-popover" hidden>
+            <div class="target-peek-head">
+              <strong id="targetPeekTitle">Target</strong>
+              <button id="btnWatchPeekExample" class="peek-example-btn" type="button">▶ Example</button>
+            </div>
+            <div class="target-peek-cup"><canvas id="targetPeekBig" width="160" height="160"></canvas></div>
+            <p id="targetPeekHint"></p>
+          </div>
+          <div class="pour-dock-row">
+            <button id="targetPeekBtn" class="target-peek-btn" type="button" aria-label="Toggle target pattern reference" title="Target pattern (T)" hidden>
+              <canvas id="targetPeekMini" width="72" height="72"></canvas>
+              <span class="peek-badge">Goal</span>
+            </button>
+            <div id="pourZonePill" class="pour-zone-pill" aria-live="off">
+              <button id="zoneToggleBtn" class="zone-chip" type="button" title="Toggle Low Foam / High Cut (S / W)">
+                <i class="zone-dot" aria-hidden="true"></i>
+                <span id="zoneLabel">HIGH · MIX</span>
+              </button>
+              <button id="flowCycleBtn" class="flow-chip" type="button" title="Cycle pour speed (1 / 2 / 3)">
+                <span id="flowDots" class="flow-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                <span id="flowTierLabel">Med</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Bottom-Right Diegetic Fill Meter & Serve Action -->
+        <div id="serveDock" class="serve-dock">
+          <div id="fillMeterPill" class="fill-meter-pill" aria-label="Cup fill level" title="Aim for 88–98% fill before serving">
+            <svg class="fill-ring" width="32" height="32" viewBox="0 0 36 36" aria-hidden="true">
+              <circle class="fill-ring-bg" cx="18" cy="18" r="14"/>
+              <circle id="fillRingArc" class="fill-ring-arc" cx="18" cy="18" r="14" stroke-dasharray="88" stroke-dashoffset="56"/>
+            </svg>
+            <div class="fill-meter-text">
+              <strong id="fillPctText">36%</strong>
+              <span id="fillZoneHint">Fill</span>
+            </div>
+          </div>
+          <button id="btnServe" class="ghost-serve-btn" hidden title="Serve Latte (Enter)">Serve ✓</button>
+        </div>
       </div>
     </section>
 
@@ -173,8 +228,12 @@
 
     <dialog id="levelPreview" aria-labelledby="previewTitle" aria-describedby="previewHint">
       <img id="previewLogo" alt="" hidden>
-      <div id="previewShop"></div>
+      <div class="preview-meta">
+        <div id="previewShop"></div>
+        <span id="previewTier" class="preview-tier">Beginner</span>
+      </div>
       <h2 id="previewTitle"></h2>
+      <div id="previewBest" class="preview-best"></div>
       <div class="preview-cup"><canvas id="previewArt" width="400" height="400"></canvas></div>
       <p id="previewHint"></p>
       <button id="playExample" class="secondary-btn" aria-haspopup="dialog"><span aria-hidden="true">▶</span> Play example</button>
@@ -196,9 +255,9 @@
     </dialog>
 
     <!-- Tutorial Complete Modal -->
-    <div id="tutorialDoneModal" class="modal-backdrop" hidden>
+    <div id="tutorialDoneModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="tutorialDoneTitle" hidden>
       <div class="modal-card">
-        <h3>You're Ready to Pour!</h3>
+        <h3 id="tutorialDoneTitle">You're Ready to Pour!</h3>
         <p>
           You've mastered aiming, high base pours, low floating microfoam, Rosetta wiggles, and clean pull-through cuts.
         </p>
@@ -211,9 +270,9 @@
     </div>
 
     <!-- Two-iPhone Dual-Hand Pairing Modal (iOS App Only) -->
-    <div id="dualModal" class="modal-backdrop" hidden>
+    <div id="dualModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="dualModalTitle" hidden>
       <div class="modal-card">
-        <h3>Two-iPhone Barista Mode</h3>
+        <h3 id="dualModalTitle">Two-iPhone Barista Mode</h3>
         <p id="dualModalStatus">
           Use two iPhones together over peer-to-peer ARKit — hold the Mug phone in one hand and pour with the Pitcher phone in the other.
         </p>
@@ -234,9 +293,9 @@
     </div>
 
     <!-- Gyro Permission Modal -->
-    <div id="gyroModal" class="modal-backdrop" hidden>
+    <div id="gyroModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gyroModalTitle" hidden>
       <div class="modal-card">
-        <h3>Tilt to Pour</h3>
+        <h3 id="gyroModalTitle">Tilt to Pour</h3>
         <p id="gyroModalMsg">
           Hold your phone at a comfortable resting angle. Tilt the top edge away to pour and return to rest to stop. Tap ⌖ to reset your resting angle and center the tip.
         </p>
@@ -253,9 +312,10 @@
     </div>
 
     <!-- 5-Star Result / Overflow Loss Modal -->
-    <div id="scoreModal" class="modal-backdrop" hidden>
+    <div id="scoreModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="scoreLevelName" hidden>
       <div class="modal-card score-card">
         <div class="score-level" id="scoreLevelName">1 · The Dot</div>
+        <div id="scoreNewBest" class="new-best-pill" hidden>★ New Personal Best!</div>
         <div class="score-stars" id="scoreStars">★★★★★</div>
         <div class="score-status" id="scoreStatus">Level Passed · Next Unlocked!</div>
         <div class="score-total" id="scoreTotal">92%</div>
@@ -263,11 +323,11 @@
 
         <div class="score-preview-row">
           <div class="preview-box">
-            <canvas id="scoreYoursCanvas" width="128" height="128"></canvas>
+            <div class="mini-cup-frame"><canvas id="scoreYoursCanvas" width="128" height="128"></canvas></div>
             <span>Your Pour</span>
           </div>
           <div class="preview-box">
-            <canvas id="scoreTargetCanvas" width="128" height="128"></canvas>
+            <div class="mini-cup-frame"><canvas id="scoreTargetCanvas" width="128" height="128"></canvas></div>
             <span>Target</span>
           </div>
         </div>

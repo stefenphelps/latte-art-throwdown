@@ -22,36 +22,61 @@ export class OverlayRenderer {
     }
   }
 
+  clear() {
+    this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+  }
+
   render({ pour, floatFactor, fillLevel }) {
     const ctx = this.ctx;
     const stageW = this.canvas.width;
     const stageH = this.canvas.height;
     ctx.clearRect(0, 0, stageW, stageH);
 
-    // Project the same surface point used by the stream, including in tip view.
-    const [nx,ny] = cupScreenToViewportNorm(pour.screenCx ?? pour.cx, pour.screenCy ?? pour.cy,
-      this.cssW, this.cssH, fillLevel);
-    const radius = pour.active ? 11 + 6*pour.flow : 11;
+    // Project the same surface point used by the stream, including in tip view and manual-tilt dual mode.
+    const [nx, ny] = cupScreenToViewportNorm(
+      pour.screenCx ?? pour.cx,
+      pour.screenCy ?? pour.cy,
+      this.cssW,
+      this.cssH,
+      fillLevel,
+      pour.mugTiltDeg ?? null
+    );
+    const inFoamZone = floatFactor > 0.45;
+    const nearFull = fillLevel >= 0.93;
+    const radius = pour.active ? 11 + 6 * pour.flow : inFoamZone ? 10.5 : 12.5;
     ctx.save();
-    ctx.translate(nx*stageW, ny*stageH);
-    ctx.scale(this.dpr,this.dpr);
-    ctx.globalAlpha = pour.active ? 0.68 : 0.96;
+    ctx.translate(nx * stageW, ny * stageH);
+    ctx.scale(this.dpr, this.dpr);
+    ctx.globalAlpha = pour.active ? 0.72 : 0.96;
     ctx.lineCap = 'round';
+
+    // Subtle soft glow ring when dipped into the sweet microfoam float zone
+    if (inFoamZone) {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius + 3.2, 0, Math.PI * 2);
+      ctx.strokeStyle = nearFull ? 'rgba(235, 88, 66, 0.48)' : 'rgba(255, 251, 235, 0.34)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+
+    // Reticle arcs: crisp closed-feeling quads when in Foam Zone; wider open amber brackets when High Dive/Cut
+    const gap = inFoamZone ? 0.20 : 0.44;
     ctx.beginPath();
-    for (let i=0; i<4; i++) {
-      const angle = i*Math.PI/2;
-      ctx.moveTo(radius*Math.cos(angle+0.24),radius*Math.sin(angle+0.24));
-      ctx.arc(0,0,radius,angle+0.24,angle+Math.PI/2-0.24);
+    for (let i = 0; i < 4; i++) {
+      const angle = i * (Math.PI / 2);
+      ctx.moveTo(radius * Math.cos(angle + gap), radius * Math.sin(angle + gap));
+      ctx.arc(0, 0, radius, angle + gap, angle + Math.PI / 2 - gap);
     }
     if (!pour.active) {
-      ctx.moveTo(1.6,0);
-      ctx.arc(0,0,1.6,0,Math.PI*2);
+      const dotR = inFoamZone ? 2.4 : 1.5;
+      ctx.moveTo(dotR, 0);
+      ctx.arc(0, 0, dotR, 0, Math.PI * 2);
     }
-    ctx.strokeStyle = '#40231eba';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#381e19cc';
+    ctx.lineWidth = 4.2;
     ctx.stroke();
-    ctx.strokeStyle = floatFactor > 0.45 ? '#fffdf1' : '#ffdc83';
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = nearFull ? '#ff8b73' : inFoamZone ? '#fffef5' : '#ffd573';
+    ctx.lineWidth = 2.2;
     ctx.stroke();
     ctx.restore();
   }

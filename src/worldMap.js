@@ -12,6 +12,7 @@ const STORAGE_KEY = 'cremaLab_worldProgress_v1';
 export class ProgressionStore {
   constructor() {
     this.starsById = {};
+    this.bestScoreById = {};
     this.load();
   }
 
@@ -22,16 +23,21 @@ export class ProgressionStore {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object') {
           this.starsById = parsed.starsById || {};
+          this.bestScoreById = parsed.bestScoreById || {};
         }
       }
     } catch {
       this.starsById = {};
+      this.bestScoreById = {};
     }
   }
 
   save() {
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify({ starsById: this.starsById }));
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify({ starsById: this.starsById, bestScoreById: this.bestScoreById })
+      );
     } catch {
       // Ignore private-mode storage errors
     }
@@ -41,14 +47,28 @@ export class ProgressionStore {
     return this.starsById[levelId] || 0;
   }
 
-  recordStars(levelId, stars) {
-    const prev = this.getBestStars(levelId);
-    const improved = stars > prev;
-    if (improved) {
-      this.starsById[levelId] = stars;
-      this.save();
-    }
-    return improved;
+  getBestScore(levelId) {
+    return this.bestScoreById[levelId] || 0;
+  }
+
+  recordStars(levelId, stars, score = 0) {
+    const prevStars = this.getBestStars(levelId);
+    const prevScore = this.getBestScore(levelId);
+    const starsImproved = stars > prevStars;
+    const scoreImproved = score > prevScore;
+    if (starsImproved) this.starsById[levelId] = stars;
+    if (scoreImproved) this.bestScoreById[levelId] = score;
+    if (starsImproved || scoreImproved) this.save();
+    return starsImproved || scoreImproved;
+  }
+
+  getBaristaRank() {
+    const stars = this.getTotalStars();
+    if (stars >= 45) return 'Throwdown Champion';
+    if (stars >= 35) return 'Head Roastmaster';
+    if (stars >= 22) return 'Lead Barista';
+    if (stars >= 10) return 'Café Barista';
+    return 'Apprentice Barista';
   }
 
   isUnlocked(index) {
@@ -76,6 +96,7 @@ export class ProgressionStore {
 
   resetAll() {
     this.starsById = {};
+    this.bestScoreById = {};
     this.save();
   }
 }
@@ -108,18 +129,32 @@ export function setupCasting(refresh) {
     <p>Ten cafés. Ten pours. One apron.</p>
     <div class="auditions">${baristas.map((b,i)=>`
       <button class="candidate" style="--tint:${b.bg};--delay:${i*-0.48}s">
-        ${sprite(i)}<strong>${b.name}</strong>
+        ${sprite(i)}
+        <strong>${b.name}</strong>
+        <span class="cand-role">${b.role}</span>
+        <span class="cand-bio">${b.bio}</span>
       </button>`).join('')}</div>
     </div>`;
   const options = casting.querySelectorAll('.candidate');
-  function show() {
+  let canDismiss = index >= 0;
+  function show(fromUser = false) {
     map.inert = true;
     casting.hidden = false;
-    options[selected].focus({preventScroll:true});
+    if (fromUser) options[selected].focus({preventScroll:true});
   }
-  change.onclick = show;
+  function closeIfAllowed() {
+    if (!canDismiss || casting.hidden) return;
+    casting.hidden = true;
+    map.inert = false;
+    change.focus({preventScroll:true});
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && !casting.hidden) closeIfAllowed();
+  });
+  change.onclick = () => show(true);
   options.forEach((option,i)=>option.onclick = () => {
     selected = i;
+    canDismiss = true;
     try { localStorage.setItem('crema.barista',baristas[i].id); } catch {}
     sound('pick');
     applyBarista();
@@ -140,14 +175,34 @@ const tree = `<svg viewBox="0 0 48 70" aria-hidden="true">
     <path fill="#72b97b" d="M24 3L5 33L19 30L24 34L35 28L43 33Z"/>
   </g></svg>`;
 
+const flowers = `<svg class="wildflower" viewBox="0 0 64 32" aria-hidden="true">
+  <g stroke="#375445" stroke-width="1.6">
+    <circle cx="14" cy="18" r="4" fill="#fff6d9"/><circle cx="14" cy="18" r="1.8" fill="#f3b247" stroke="none"/>
+    <circle cx="32" cy="12" r="4.5" fill="#ffd1be"/><circle cx="32" cy="12" r="2" fill="#e58638" stroke="none"/>
+    <circle cx="50" cy="20" r="3.8" fill="#fff6d9"/><circle cx="50" cy="20" r="1.6" fill="#f3b247" stroke="none"/>
+  </g></svg>`;
+
+const signpost = `<svg class="trail-sign" viewBox="0 0 58 68" aria-hidden="true">
+  <ellipse cx="29" cy="62" rx="18" ry="4.5" fill="#53795744"/>
+  <g stroke="#422936" stroke-width="2.4" stroke-linejoin="round">
+    <rect x="25" y="18" width="8" height="44" rx="2" fill="#b97849"/>
+    <path fill="#fff5dc" d="M8 14h38l8 8-8 8H8z"/>
+    <circle cx="24" cy="22" r="4" fill="#8b4d2b" stroke="none"/>
+    <path d="M29 19q4 3 0 6" fill="none" stroke="#8b4d2b" stroke-width="1.8"/>
+  </g></svg>`;
+
 export function renderWorldMap({ containerEl, totalStarsEl, progress, onSelectLevel, onLockedTap, journey }) {
   totalStarsEl.textContent = `★ ${progress.getTotalStars()} / ${progress.getMaxStars()}`;
+  const rankSub = document.getElementById('mapRankSub');
+  if (rankSub) {
+    rankSub.textContent = `${progress.getBaristaRank()} · Earn 3★ to unlock the next pour`;
+  }
   const frontier = progress.getHighestUnlockedIndex();
   const stage = document.createElement('div');
   stage.className = 'map-canvas';
-  const gap = 189;
-  const points = CAMPAIGN_LEVELS.map((_,i)=>({x:i%2 ? 72 : 28, y:158+i*gap}));
-  const height = points.at(-1).y+130;
+  const gap = 194;
+  const points = CAMPAIGN_LEVELS.map((_,i)=>({x:i%2 ? 72 : 28, y:194+i*gap}));
+  const height = points.at(-1).y+140;
   stage.style.height = height+'px';
   const pairs = points.slice(1).map((point,i) => [points[i], point]);
   stage.innerHTML = landscape() + `<svg class="map-path-svg" viewBox="0 0 100 ${height}" preserveAspectRatio="none" aria-hidden="true">
@@ -158,12 +213,25 @@ export function renderWorldMap({ containerEl, totalStarsEl, progress, onSelectLe
     }).join('')}
     </svg>`;
   points.forEach(({x,y},i)=>{
-    const other = i%2 ? 23 : 77;
+    const other = i%2 ? 22 : 78;
     const grove = document.createElement('div');
     grove.className = 'grove';
-    grove.style.cssText = `left:${other}%;top:${y-47}px`;
-    grove.innerHTML = tree + tree + tree;
+    grove.style.cssText = `left:${other}%;top:${y-44}px`;
+    grove.innerHTML = tree + tree + tree + (i % 2 === 0 ? flowers : signpost);
     stage.append(grove);
+    // Subtle outer hillside trees & terraces for wide desktop screens
+    const outerSide = i%2 ? -22 : 122;
+    const flank = document.createElement('div');
+    flank.className = 'grove grove-flank';
+    flank.style.cssText = `left:${outerSide}%;top:${y+12}px`;
+    flank.innerHTML = tree + (i % 2 === 0 ? signpost : flowers) + tree;
+    stage.append(flank);
+    const farSide = i%2 ? 124 : -24;
+    const farFlank = document.createElement('div');
+    farFlank.className = 'grove grove-flank';
+    farFlank.style.cssText = `left:${farSide}%;top:${y-66}px`;
+    farFlank.innerHTML = flowers + tree;
+    stage.append(farFlank);
     const level = CAMPAIGN_LEVELS[i];
     const open = progress.isUnlocked(i);
     const stars = progress.getBestStars(level.id);
@@ -207,7 +275,10 @@ export function renderWorldMap({ containerEl, totalStarsEl, progress, onSelectLe
   const duration = reduced()?0:walkTime+330;
   const width = stage.clientWidth;
   const side = end.x<50?1:-1;
-  const scrollToY = y => { containerEl.scrollTop = Math.max(0,y-containerEl.clientHeight*0.52); };
+  const scrollToY = y => {
+    const target = destination <= 2 ? 0 : Math.max(0, y - containerEl.clientHeight * 0.56);
+    containerEl.scrollTop = target;
+  };
   let begin, step = -1;
   function walk(now) {
     if (!stage.isConnected || containerEl.closest('[hidden]') || (!journey && containerEl.closest('[inert]'))) return;

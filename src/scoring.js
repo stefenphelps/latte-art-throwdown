@@ -121,15 +121,53 @@ function interiorContrast(foam, target, size) {
   return Math.max(0, Math.min(1,contrast / Math.max(weight,1) / 0.20));
 }
 
+function rotateFoamMask(src, size, angleRad) {
+  if (angleRad === 0) return src;
+  const out = new Float32Array(size * size);
+  if (Math.abs(angleRad - Math.PI) < 1e-6) {
+    for (let y = 0; y < size; y++) {
+      const sy = size - 1 - y;
+      for (let x = 0; x < size; x++) {
+        out[y * size + x] = src[sy * size + (size - 1 - x)];
+      }
+    }
+    return out;
+  }
+  const c = Math.cos(angleRad);
+  const s = Math.sin(angleRad);
+  const half = (size - 1) / 2;
+  for (let y = 0; y < size; y++) {
+    const dy = y - half;
+    for (let x = 0; x < size; x++) {
+      const dx = x - half;
+      const sx = half + dx * c + dy * s;
+      const sy = half - dx * s + dy * c;
+      const ix = Math.floor(sx);
+      const iy = Math.floor(sy);
+      if (ix < 0 || ix >= size - 1 || iy < 0 || iy >= size - 1) continue;
+      const fx = sx - ix;
+      const fy = sy - iy;
+      const row0 = iy * size + ix;
+      const row1 = row0 + size;
+      const top = src[row0] * (1 - fx) + src[row0 + 1] * fx;
+      const bot = src[row1] * (1 - fx) + src[row1 + 1] * fx;
+      out[y * size + x] = top * (1 - fy) + bot * fy;
+    }
+  }
+  return out;
+}
+
 /**
  * Evaluate player's pour against the level's target latte art.
+ * Checks natural pour orientations (0°, 180°, ±12°) so pouring upright on screen
+ * or comfortably rotating the cup never unfairly penalizes great latte art.
  */
 export function scoreLatteArt(snapshot, level, fillLevel) {
   const size = snapshot.size;
   const target = buildTargetMask(level, size);
   const data = snapshot.data;
 
-  const playerFoam = new Float32Array(size * size);
+  const baseFoam = new Float32Array(size * size);
   const half = size / 2;
   const inside = new Uint8Array(size * size);
 
@@ -147,7 +185,7 @@ export function scoreLatteArt(snapshot, level, fillLevel) {
         inside[idx] = 1;
         insideCount++;
         const f = data[idx * 4] / 255;
-        playerFoam[idx] = f;
+        baseFoam[idx] = f;
         foamSum += f;
         if (f > 0.62) highFoamPixels++;
         if (f < 0.22) darkCanvasPixels++;
@@ -155,37 +193,51 @@ export function scoreLatteArt(snapshot, level, fillLevel) {
     }
   }
 
-  // 1. Shape Match (Soft IoU similarity with ±6px translation tolerance — penalizes over-flooding white!)
+  // 1. Shape Match (Soft IoU with ±6px translation & gentle orientation tolerance)
   let bestIou = 0;
+  let bestShapeScore = -1;
+  let bestDetail = 1;
+  let playerFoam = baseFoam;
   const offsets = [-6, -3, 0, 3, 6];
-  for (const oy of offsets) {
-    for (const ox of offsets) {
-      let inter = 0;
-      let union = 0;
-      for (let y = 0; y < size; y++) {
-        const py = y + oy;
-        if (py < 0 || py >= size) continue;
-        for (let x = 0; x < size; x++) {
-          const px = x + ox;
-          if (px < 0 || px >= size) continue;
-          const tIdx = y * size + x;
-          if (!inside[tIdx]) continue;
-          const pVal = Math.min(1, playerFoam[py * size + px] * 1.1);
-          const tVal = target[tIdx];
-          inter += Math.min(pVal, tVal);
-          union += Math.max(pVal, tVal);
+  const angles = [0, Math.PI, -0.21, 0.21, Math.PI - 0.21, Math.PI + 0.21];
+  for (const ang of angles) {
+    const candidate = rotateFoamMask(baseFoam, size, ang);
+    let candIou = 0;
+    for (const oy of offsets) {
+      for (const ox of offsets) {
+        let inter = 0;
+        let union = 0;
+        for (let y = 0; y < size; y++) {
+          const py = y + oy;
+          if (py < 0 || py >= size) continue;
+          for (let x = 0; x < size; x++) {
+            const px = x + ox;
+            if (px < 0 || px >= size) continue;
+            const tIdx = y * size + x;
+            if (!inside[tIdx]) continue;
+            const pVal = Math.min(1, candidate[py * size + px] * 1.1);
+            const tVal = target[tIdx];
+            inter += Math.min(pVal, tVal);
+            union += Math.max(pVal, tVal);
+          }
         }
+        const iou = union > 1 ? inter / union : 0;
+        if (iou > candIou) candIou = iou;
       }
-      const iou = union > 1 ? inter / union : 0;
-      if (iou > bestIou) bestIou = iou;
+    }
+    const candDetail = level.scoreDetail ? interiorContrast(candidate, target, size) : 1;
+    const candOverlap = Math.max(0, Math.min(100, Math.round(Math.pow(candIou / 0.65, 0.82) * 100)));
+    const candScore = Math.round(candOverlap * candDetail);
+    if (candScore > bestShapeScore || (candScore === bestShapeScore && candIou > bestIou)) {
+      bestShapeScore = candScore;
+      bestIou = candIou;
+      bestDetail = candDetail;
+      playerFoam = candidate;
     }
   }
 
-  // Scale IoU nicely into intuitive percentage (0.65+ IoU on real fluid simulation is cafe-grade!)
-  const detail = level.scoreDetail ? interiorContrast(playerFoam,target,size) : 1;
-  const overlapScore = Math.max(0, Math.min(100, Math.round(Math.pow(bestIou / 0.65, 0.82) * 100)));
-
-  const shapeScore = Math.round(overlapScore * detail);
+  const detail = bestDetail;
+  const shapeScore = Math.max(0, bestShapeScore);
 
   // 2. Contrast & Definition Score (bright crisp microfoam against rich crema canvas)
   const foamRatio = highFoamPixels / Math.max(insideCount, 1);
@@ -250,16 +302,20 @@ export function scoreLatteArt(snapshot, level, fillLevel) {
     note = 'Watch the rim! Overfilling spills the mug — ease off pouring around 94%.';
   } else if (detail < 0.65 && !passed) {
     note = 'Leave a little more coffee showing between the white shapes. Pause the pour as you reposition.';
+  } else if (fillLevel < 0.78 && stars >= 3) {
+    note = stars === 5
+      ? 'Clean art! Pour a little more milk next time (88–98% fill) for a brimming café cup.'
+      : 'Nice pattern! Fill the cup closer to 88–98% for an even higher score.';
   } else if (stars === 5) {
     note = 'Barista perfection! Café-grade contrast, silky balance, and clean finish.';
   } else if (stars === 4) {
-    note = 'Delicious pour! Great definition and structure — next level unlocked!';
+    note = 'Delicious pour! Great definition and structure — café-ready craft!';
   } else if (stars === 3) {
-    note = 'Passed! Solid pour — next level unlocked on the World Map!';
+    note = 'Solid café pour! Dial in symmetry and fill to push for 5 stars.';
   } else if (stars === 2) {
-    note = 'Getting close! Score at least 3 of 5 stars to unlock the next level.';
+    note = 'Getting close! Score at least 3 of 5 stars to unlock the next café.';
   } else {
-    note = 'Score at least 3 of 5 stars to pass. Try pouring HIGH to 55%, then LOW (< 2") to draw!';
+    note = 'Score at least 3 of 5 stars to pass. Pour HIGH to set the base, then dip LOW (< 2") to draw!';
   }
 
   return {

@@ -139,12 +139,27 @@ export class MilkFluidEngine {
       throw new Error('WebGL2 is required for the milk fluid simulation.');
     }
     this.gl = gl;
+    this.contextLost = false;
+    this._lastCounter = null;
+    this._initResources();
+
+    canvas.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      this.contextLost = true;
+    });
+    canvas.addEventListener('webglcontextrestored', () => {
+      this.contextLost = false;
+      this._initResources();
+    });
+  }
+
+  _initResources() {
+    const gl = this.gl;
     // Texture unit zero is reserved for the milk simulation.
     const layers = { table: 'uCounter', bag: 'uBag', wall: 'uWall', outside: 'uOutside' };
     this.counterTextures = Object.entries(layers).map(([layer, uniform], index) => ({
       layer, uniform, unit: index + 1, texture: gl.createTexture(),
     }));
-    this.setCounter(null);
 
     // Enable float/half-float render targets
     const extFloat = gl.getExtension('EXT_color_buffer_float');
@@ -158,6 +173,7 @@ export class MilkFluidEngine {
     this._initQuad();
     this._initPrograms();
     this._initBuffers(!!extFloat);
+    this.setCounter(this._lastCounter);
     this.reset();
   }
 
@@ -232,6 +248,7 @@ export class MilkFluidEngine {
   }
 
   reset(seed = Math.random() * 50.0) {
+    if (this.contextLost) return;
     const gl = this.gl;
     this.swing = 0;
     this.latPos = 0;
@@ -296,6 +313,7 @@ export class MilkFluidEngine {
    * }
    */
   step(dt, pour) {
+    if (this.contextLost) return;
     const clampedDt = Math.min(dt, 1 / 24);
     this.time += clampedDt;
     // Allow residual currents to dissipate between strokes. Fresh espresso
@@ -687,6 +705,8 @@ export class MilkFluidEngine {
   }
 
   setCounter(scene) {
+    this._lastCounter = scene;
+    if (this.contextLost) return;
     const gl = this.gl;
     this.hasShop = !!scene;
     gl.activeTexture(gl.TEXTURE1);
@@ -709,6 +729,7 @@ export class MilkFluidEngine {
   }
 
   render(pour, fillLevel, cupAngle = 0, spillAmount = 0) {
+    if (this.contextLost) return;
     const gl = this.gl;
     const p = this.progs.display;
     const [simU, simV] = this.cupToSimUv(pour.cx, pour.cy);
@@ -764,8 +785,9 @@ export class MilkFluidEngine {
    * Oriented top-to-bottom (row 0 = top of cup) for easy pattern scoring!
    */
   sampleSurface() {
-    const gl = this.gl;
     const size = 128;
+    if (this.contextLost) return { size, data: new Uint8Array(size * size * 4) };
+    const gl = this.gl;
     const p = this.progs.readback;
     gl.useProgram(p.program);
     gl.uniform1i(p.uniforms.uDye, this.dye.read.attach(0));

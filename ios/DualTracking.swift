@@ -122,6 +122,7 @@ final class DualCoordinator: NSObject, ObservableObject {
         role = .pitcher
         hud = PitcherHudState()
         statusText = "Searching for Mug iPhone… Open Latte Art Throwdown on your Mug iPhone and pick Mug."
+        webView?.evaluateJavaScript("window.cremaSuspendForPitcher?.(true)")
         let session = makeMCSession()
         mcSession = session
         let br = MCNearbyServiceBrowser(peer: myPeerID, serviceType: Self.serviceType)
@@ -141,6 +142,12 @@ final class DualCoordinator: NSObject, ObservableObject {
         statusText = ""
         localTrackingNormal = false
         UIApplication.shared.isIdleTimerDisabled = false
+        webView?.evaluateJavaScript("window.cremaSuspendForPitcher?.(false)")
+        pushStateToJS()
+    }
+
+    func pushCurrentStateToJS() {
+        webView?.evaluateJavaScript("window.cremaSuspendForPitcher?.(\(role == .pitcher ? "true" : "false"))")
         pushStateToJS()
     }
 
@@ -489,6 +496,7 @@ extension DualCoordinator: MCSessionDelegate, MCNearbyServiceAdvertiserDelegate,
                     self.advertiser?.startAdvertisingPeer()
                 } else if self.role == .pitcher {
                     self.statusText = "Disconnected. Searching for Mug iPhone…"
+                    self.browser?.stopBrowsingForPeers()
                     self.browser?.startBrowsingForPeers()
                 }
                 self.pushStateToJS()

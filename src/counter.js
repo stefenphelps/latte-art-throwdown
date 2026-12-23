@@ -132,32 +132,32 @@ function paintLabel(bag,ink,origin,symbol,sign,theme,mark) {
   const ctx = label.getContext('2d');
   ctx.fillStyle = bag;
   ctx.fillRect(0,0,label.width,label.height);
-  ctx.translate(256,384);
-  ctx.scale(3.56,3.56);
+  ctx.translate(256,376);
+  ctx.scale(3.26,3.26);
   ctx.strokeStyle = ink;
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(-59,-79,118,158,7);
+  ctx.roundRect(-52,-76,104,142,7);
   ctx.stroke();
   ctx.fillStyle = ink;
   ctx.textAlign='center';
-  ctx.font='bold 10px Verdana,sans-serif';
-  ctx.fillText(origin,0,-60,105);
+  ctx.font='bold 9px Verdana,sans-serif';
+  ctx.fillText(origin,0,-58,86);
   if (mark?.naturalWidth) {
-    const width = Math.min(theme==='perc'?132:103,80*mark.naturalWidth/mark.naturalHeight);
+    const width = Math.min(theme==='perc'?116:92,72*mark.naturalWidth/mark.naturalHeight);
     const height = width*mark.naturalHeight/mark.naturalWidth;
-    ctx.drawImage(mark,-width/2,-11-height/2,width,height);
+    ctx.drawImage(mark,-width/2,-14-height/2,width,height);
   } else {
     ctx.save();
-    ctx.translate(0,-26);
-    ctx.scale(0.73,0.73);
+    ctx.translate(0,-28);
+    ctx.scale(0.65,0.65);
     motif(ctx,symbol,ink);
     ctx.restore();
-    ctx.font = theme==='retro'?'italic bold 21px Georgia':'900 22px Georgia';
-    ctx.fillText(theme==='gothic'?'HAGGARD':sign,0,22,108);
+    ctx.font = theme==='retro'?'italic bold 18px Georgia':'900 18.5px Georgia';
+    ctx.fillText(theme==='gothic'?'HAGGARD':sign,0,17,90);
   }
-  ctx.font='bold 10px Verdana,sans-serif';
-  ctx.fillText('WHOLE BEAN',0,62);
-  if (theme==='retro') ['#17495f','#892617','#d34f34','#db8716'].forEach((c,i)=>{ ctx.fillStyle=c; ctx.fillRect(-58,28+i*5,116,5); });
+  ctx.font='bold 9px Verdana,sans-serif';
+  ctx.fillText('WHOLE BEAN',0,48,86);
+  if (theme==='retro') ['#17495f','#892617','#d34f34','#db8716'].forEach((c,i)=>{ ctx.fillStyle=c; ctx.fillRect(-51,22+i*4.5,102,4.5); });
   return label;
 }

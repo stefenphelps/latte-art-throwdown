@@ -70,6 +70,27 @@ const btnReset = document.getElementById('btnReset');
 const btnPhysics = document.getElementById('btnPhysics');
 const controlWhisper = document.getElementById('controlWhisper');
 const btnServe = document.getElementById('btnServe');
+const targetPeekBtn = document.getElementById('targetPeekBtn');
+const targetPeekPopover = document.getElementById('targetPeekPopover');
+const targetPeekTitle = document.getElementById('targetPeekTitle');
+const targetPeekMini = document.getElementById('targetPeekMini');
+const targetPeekBig = document.getElementById('targetPeekBig');
+const targetPeekHint = document.getElementById('targetPeekHint');
+const btnWatchPeekExample = document.getElementById('btnWatchPeekExample');
+const pourZonePill = document.getElementById('pourZonePill');
+const zoneToggleBtn = document.getElementById('zoneToggleBtn');
+const zoneLabel = document.getElementById('zoneLabel');
+const flowCycleBtn = document.getElementById('flowCycleBtn');
+const flowDots = document.getElementById('flowDots');
+const flowTierLabel = document.getElementById('flowTierLabel');
+const fillMeterPill = document.getElementById('fillMeterPill');
+const fillRingArc = document.getElementById('fillRingArc');
+const fillPctText = document.getElementById('fillPctText');
+const fillZoneHint = document.getElementById('fillZoneHint');
+const previewTier = document.getElementById('previewTier');
+const previewBest = document.getElementById('previewBest');
+const scoreNewBest = document.getElementById('scoreNewBest');
+let scoreAnimTimers = [];
 
 // Physics & Camera Lab Drawer
 const physicsDrawer = document.getElementById('physicsDrawer');
@@ -111,6 +132,7 @@ const arCountdownNum = document.getElementById('arCountdownNum');
 const arCountdownSub = document.getElementById('arCountdownSub');
 let arPrepState = 'idle'; // 'idle' | 'guide' | 'countdown'
 let arCountdownTimers = [];
+let suspendedForPitcher = false;
 const dualModal = document.getElementById('dualModal');
 const dualModalStatus = document.getElementById('dualModalStatus');
 const btnRoleMug = document.getElementById('btnRoleMug');
@@ -163,6 +185,7 @@ const pitcher = new PitcherController(cupStage, physics, {
   onStateChange: syncControlUI,
   onFirstPour: () => {
     controlWhisper.classList.add('faded');
+    if (targetPeekPopover) targetPeekPopover.hidden = true;
   },
   onGyroError: (msg) => {
     preferMotion = false;
@@ -306,12 +329,20 @@ function startArCountdown() {
   arCountdownTimers.push(setTimeout(() => showTick('2', false, 'turn'), 900));
   arCountdownTimers.push(setTimeout(() => showTick('1', false, 'pick'), 1800));
   arCountdownTimers.push(setTimeout(() => {
-    centerPitcher();
+    const ok = centerPitcher();
+    if (!ok) {
+      openArPrep(false);
+      if (arPrepStatus) {
+        arPrepStatus.textContent = 'Hold upright in portrait & wait for ARKit ready, then try again';
+        arPrepStatus.classList.remove('is-ready');
+      }
+      return;
+    }
     showTick('POUR!', true, 'enter');
+    arCountdownTimers.push(setTimeout(() => {
+      cancelArPrep();
+    }, 450));
   }, 2700));
-  arCountdownTimers.push(setTimeout(() => {
-    cancelArPrep();
-  }, 3150));
 }
 
 function stopMotion() {
@@ -445,6 +476,15 @@ if (dualAr) {
   };
 }
 
+window.cremaSuspendForPitcher = (suspend) => {
+  suspendedForPitcher = !!suspend;
+  if (suspendedForPitcher) {
+    if (activeView === 'game') leaveLevel();
+    pourSound(0);
+    setAmbience(null);
+  }
+};
+
 function leaveLevel() {
   camera.reset();
   pourSound(0);
@@ -470,6 +510,13 @@ function showWorldMap() {
   refreshWorldMap();
 }
 
+function levelTierLabel(num) {
+  if (num <= 2) return 'Beginner';
+  if (num <= 4) return 'Classic';
+  if (num <= 7) return 'Signature';
+  return 'Master';
+}
+
 function previewLevel(level) {
   document.getElementById('playExample').onclick = () => playExample(level);
   const {theme, name, logo} = shopFor(level);
@@ -478,7 +525,19 @@ function previewLevel(level) {
   mark.hidden = !logo;
   if (logo) mark.src = logo;
   document.getElementById('previewShop').textContent = level.number + ' · ' + name;
+  if (previewTier) previewTier.textContent = levelTierLabel(level.number);
   document.getElementById('previewTitle').textContent = level.name;
+  if (previewBest) {
+    const bestStars = progress.getBestStars(level.id);
+    const bestScore = progress.getBestScore(level.id);
+    if (bestStars > 0) {
+      previewBest.innerHTML =
+        `<span class="best-stars">${'★'.repeat(bestStars)}${'☆'.repeat(5 - bestStars)}</span>` +
+        `<span>Best${bestScore ? ` · ${bestScore}%` : ` · ${bestStars}/5★`}</span>`;
+    } else {
+      previewBest.textContent = 'Not poured yet · Score 3★ to unlock next café';
+    }
+  }
   document.getElementById('previewHint').textContent = level.hint;
   previewArt.setAttribute('aria-label', level.name + ' target');
   drawMaskAsLatte(previewArt, buildTargetMask(level, previewArt.width), previewArt.width);
@@ -536,6 +595,18 @@ function openLevel(level) {
     tutorial.start();
   } else {
     tutorial.stop();
+  }
+  if (targetPeekPopover) targetPeekPopover.hidden = true;
+  if (targetPeekBtn) {
+    targetPeekBtn.hidden = !level.scored;
+    if (level.scored) {
+      const miniMask = buildTargetMask(level, targetPeekMini.width);
+      drawMaskAsLatte(targetPeekMini, miniMask, targetPeekMini.width);
+      const bigMask = buildTargetMask(level, targetPeekBig.width);
+      drawMaskAsLatte(targetPeekBig, bigMask, targetPeekBig.width);
+      if (targetPeekTitle) targetPeekTitle.textContent = `${level.number} · ${level.name}`;
+      if (targetPeekHint) targetPeekHint.textContent = level.hint;
+    }
   }
   resetCup();
   syncTutorialUI();
@@ -715,17 +786,35 @@ function handleTutorialEvent(ev) {
   }
 }
 
+const MODE_ICONS = {
+  touch: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v4"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>',
+  gyro: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2.5" transform="rotate(-14 12 12)"/><path d="M4 11a9 9 0 0 1 2-5m14 7a9 9 0 0 1-2 5"/></svg>',
+};
+
+function syncFlowChip() {
+  if (!flowDots || !flowTierLabel) return;
+  const f = pitcher.desktopFlowSetting;
+  const tier = f <= 0.45 ? 1 : f >= 0.88 ? 3 : 2;
+  flowTierLabel.textContent = tier === 1 ? 'Fine' : tier === 3 ? 'Heavy' : 'Med';
+  [...flowDots.children].forEach((dot, i) => dot.classList.toggle('on', i < tier));
+}
+
 function syncControlUI() {
   camera.syncButton();
   syncTutorialUI();
+  syncFlowChip();
   const isGyro = pitcher.mode === 'gyro';
   const hasWorld = !!(pitcher.world || pitcher.dualWorld);
+  gameView.classList.toggle('is-motion', isGyro);
   btnMode.classList.toggle('active', isGyro);
   trackingInfo.hidden = !hasWorld;
   heightControl.querySelector('.height-options').hidden = hasWorld;
   heightValue.hidden = !hasWorld;
   mugTiltValue.hidden = !pitcher.dualWorld;
-  modeIconEl.textContent = pitcher.dualWorld ? '2AR' : pitcher.world ? 'AR' : isGyro ? '📱' : '☝';
+  if (pitcher.dualWorld) modeIconEl.textContent = '2AR';
+  else if (pitcher.world) modeIconEl.textContent = 'AR';
+  else modeIconEl.innerHTML = isGyro ? MODE_ICONS.gyro : MODE_ICONS.touch;
+  if (pourZonePill) pourZonePill.hidden = hasWorld || isGyro;
   btnCalibrate.hidden = !isGyro;
   heightControl.hidden = !phone && !isGyro;
   heightRange.value = pitcher.baseHeightSetting;
@@ -759,10 +848,17 @@ function getNextCampaignLevel() {
   return null;
 }
 
+function clearScoreAnims() {
+  for (const id of scoreAnimTimers) clearTimeout(id);
+  scoreAnimTimers = [];
+}
+
 function showOverfillLossModal() {
+  clearScoreAnims();
   const snapshot = engine.sampleSurface();
 
   scoreLevelNameEl.textContent = `${currentLevel.number ? `${currentLevel.number} · ` : ''}${currentLevel.name}`;
+  if (scoreNewBest) scoreNewBest.hidden = true;
   scoreStarsEl.textContent = '☆☆☆☆☆';
   scoreStatusEl.textContent = 'Overflow Loss · Need 3★ to Pass';
   scoreStatusEl.className = 'score-status locked';
@@ -801,36 +897,45 @@ function serveCup() {
     return;
   }
 
+  clearScoreAnims();
   const snapshot = engine.sampleSurface();
   const result = scoreLatteArt(snapshot, currentLevel, fillLevel);
-  progress.recordStars(currentLevel.id, result.stars);
-  sound(result.passed ? 'win' : 'locked');
-  if (result.passed && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    scoreStarsEl.animate([{transform:'scale(.4) rotate(-6deg)'},{transform:'scale(1.22)'},{transform:'none'}],{duration:550});
-    for (let i=0;i<24;i++) {
-      const piece = document.createElement('i');
-      piece.className = 'confetti';
-      piece.style.background = ['#f7bf52','#f67b65','#6ac6ad'][i%3];
-      scoreModal.append(piece);
-      piece.animate([{transform:'none'}, {transform:`translate(${Math.cos(i*2.4)*43}vw, ${Math.sin(i*2.4)*36}vh) rotate(460deg)`,opacity:0}], {duration:820+i*15}).onfinish = ()=>piece.remove();
-    }
-  }
-
   const nextLvl = getNextCampaignLevel();
-  const nextUnlocked = nextLvl && result.passed;
+  const nextIndex = nextLvl ? CAMPAIGN_LEVELS.indexOf(nextLvl) : -1;
+  const wasNextUnlocked = nextIndex >= 0 ? progress.isUnlocked(nextIndex) : false;
+  const prevStars = progress.getBestStars(currentLevel.id);
+  const prevScore = progress.getBestScore(currentLevel.id);
+  const improved = progress.recordStars(currentLevel.id, result.stars, result.total);
+  const newlyUnlocked = nextLvl && result.passed && !wasNextUnlocked;
+  const isNewBest =
+    result.stars > prevStars ||
+    (result.stars === prevStars && prevScore > 0 && result.total > prevScore);
+
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  sound(result.passed ? 'serve' : 'locked');
+
+  const nextUnlocked = nextLvl && (result.passed || wasNextUnlocked);
 
   scoreLevelNameEl.textContent = `${currentLevel.number} · ${currentLevel.name}`;
-  scoreStarsEl.textContent = '★'.repeat(result.stars) + '☆'.repeat(5 - result.stars);
-  scoreTotalEl.textContent = `${result.total}%`;
+  if (scoreNewBest) scoreNewBest.hidden = !(isNewBest && (prevStars > 0 || result.stars === 5));
+
+  // Render animated star slots that pop in sequentially with rising harmonic chimes
+  scoreStarsEl.innerHTML = Array.from({ length: 5 }, (_, i) =>
+    `<span class="star-slot${i < result.stars ? '' : ' is-empty'}">${i < result.stars ? '★' : '☆'}</span>`
+  ).join('');
+  const starEls = [...scoreStarsEl.querySelectorAll('.star-slot')];
+
   scoreTotalEl.classList.remove('is-loss');
   scoreNoteEl.textContent = result.passed && !nextLvl
     ? 'All ten cafés complete! Return to the trail to collect any missing stars.'
     : result.note;
 
   if (result.passed) {
-    scoreStatusEl.textContent = nextLvl
-      ? `Passed (${result.stars}/5★) · ${nextLvl.name} Unlocked!`
-      : `Mastered (${result.stars}/5★) · All Levels Complete!`;
+    scoreStatusEl.textContent = !nextLvl
+      ? `Mastered (${result.stars}/5★) · All 10 Cafés Complete!`
+      : newlyUnlocked
+        ? `Passed (${result.stars}/5★) · ${nextLvl.name} Unlocked!`
+        : `Passed (${result.stars}/5★) · Café-Grade Craft!`;
     scoreStatusEl.className = 'score-status passed';
   } else {
     scoreStatusEl.textContent = `Need 3★ to Unlock Next (${result.stars}/5★)`;
@@ -857,6 +962,54 @@ function serveCup() {
 
   prepareResultShare(currentLevel, scoreYoursCanvas, result);
   scoreModal.hidden = false;
+
+  if (reducedMotion || result.stars === 0) {
+    scoreTotalEl.textContent = `${result.total}%`;
+    if (result.passed) sound('win');
+  } else {
+    // Smooth 420ms count-up for total score
+    scoreTotalEl.textContent = '0%';
+    const animStart = performance.now();
+    const countUp = (now) => {
+      if (scoreModal.hidden) return;
+      const t = Math.min(1, (now - animStart) / 420);
+      const eased = 1 - Math.pow(1 - t, 3);
+      scoreTotalEl.textContent = `${Math.round(result.total * eased)}%`;
+      if (t < 1) requestAnimationFrame(countUp);
+    };
+    requestAnimationFrame(countUp);
+
+    // Sequential star pops + rising musical chimes + celebration confetti
+    for (let i = 0; i < result.stars; i++) {
+      starEls[i].style.opacity = '0';
+      starEls[i].style.transform = 'scale(0.35) rotate(-14deg)';
+      scoreAnimTimers.push(setTimeout(() => {
+        if (scoreModal.hidden) return;
+        starEls[i].style.opacity = '1';
+        starEls[i].style.transform = 'scale(1.24) rotate(4deg)';
+        sound('star', i);
+        scoreAnimTimers.push(setTimeout(() => {
+          starEls[i].style.transform = 'none';
+        }, 170));
+      }, 110 + i * 115));
+    }
+    if (result.passed) {
+      scoreAnimTimers.push(setTimeout(() => {
+        if (scoreModal.hidden) return;
+        sound('win');
+        for (let i = 0; i < 28; i++) {
+          const piece = document.createElement('i');
+          piece.className = 'confetti';
+          piece.style.background = ['#f7bf52', '#f67b65', '#6ac6ad', '#fff5dc'][i % 4];
+          scoreModal.append(piece);
+          piece.animate(
+            [{ transform: 'none' }, { transform: `translate(${Math.cos(i * 2.3) * 44}vw, ${Math.sin(i * 2.3) * 38}vh) rotate(520deg)`, opacity: 0 }],
+            { duration: 860 + i * 16 }
+          ).onfinish = () => piece.remove();
+        }
+      }, 140 + result.stars * 115));
+    }
+  }
 }
 
 // ==================== EVENT WIRING ====================
@@ -929,13 +1082,19 @@ function centerPitcher() {
       pitcher.flow = 0;
       pitcher.isPouring = false;
       sound('pick');
+      return true;
     }
+    return false;
   } else if (pitcher.world) {
     if (pitcher.world.center(performance.now())) {
       pitcher.flow = 0;
       pitcher.isPouring = false;
+      return true;
     }
-  } else pitcher.calibrateGyro();
+    return false;
+  }
+  pitcher.calibrateGyro();
+  return true;
 }
 btnCalibrate.addEventListener('click', () => {
   if (pitcher.world || pitcher.dualWorld) openArPrep(true);
@@ -988,6 +1147,27 @@ for (const button of document.querySelectorAll('[data-turn]')) {
 }
 btnServe.addEventListener('click', serveCup);
 btnRetryLevel.addEventListener('click', resetCup);
+targetPeekBtn?.addEventListener('click', () => {
+  if (!targetPeekPopover || !currentLevel.scored) return;
+  const opening = targetPeekPopover.hidden;
+  targetPeekPopover.hidden = !opening;
+  if (opening) controlWhisper.classList.add('faded');
+  sound('turn');
+});
+btnWatchPeekExample?.addEventListener('click', () => {
+  if (targetPeekPopover) targetPeekPopover.hidden = true;
+  if (currentLevel.scored) playExample(currentLevel);
+});
+zoneToggleBtn?.addEventListener('click', () => {
+  pitcher.toggleLowHigh();
+  sound('turn');
+});
+flowCycleBtn?.addEventListener('click', () => {
+  const f = pitcher.desktopFlowSetting;
+  const next = f <= 0.45 ? 0.76 : f >= 0.88 ? 0.30 : 1.00;
+  pitcher.setDesktopFlow(next);
+  sound('turn');
+});
 btnNextLevel.addEventListener('click', () => {
   const nextLvl = getNextCampaignLevel();
   if (!nextLvl) return showWorldMap();
@@ -1027,22 +1207,42 @@ btnResetPhysics.addEventListener('click', () => {
 // Convenient silent keyboard shortcuts during gameplay
 window.addEventListener('keydown', (e) => {
   if (activeView !== 'game' || document.activeElement?.tagName === 'INPUT') return;
+  const anyModalOpen = !scoreModal.hidden || !gyroModal.hidden || !dualModal.hidden || !tutorialDoneModal.hidden || arPrepState !== 'idle';
   if (e.code === 'Escape') {
-    if (!scoreModal.hidden) scoreModal.hidden = true;
-    else if (!physicsDrawer.hidden) {
+    if (!scoreModal.hidden) {
+      scoreModal.hidden = true;
+      if (hasOverfilled) resetCup();
+    } else if (!gyroModal.hidden) {
+      gyroModal.hidden = true;
+    } else if (!dualModal.hidden) {
+      dualModal.hidden = true;
+    } else if (!tutorialDoneModal.hidden) {
+      tutorialDoneModal.hidden = true;
+    } else if (arPrepState !== 'idle') {
+      cancelArPrep();
+    } else if (targetPeekPopover && !targetPeekPopover.hidden) {
+      targetPeekPopover.hidden = true;
+    } else if (!physicsDrawer.hidden) {
       physicsDrawer.hidden = true;
       btnPhysics.classList.remove('active');
     } else {
       showWorldMap();
     }
-  } else if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey) {
+  } else if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !anyModalOpen) {
     resetCup();
   } else if (e.code === 'BracketLeft' || e.code === 'BracketRight') {
     const delta = e.code === 'BracketLeft' ? -4 : 4;
     physics.camElevationDeg = Math.min(76, Math.max(18, physics.camElevationDeg + delta));
     updateCameraFromPhysics(physics);
     syncPhysicsSlidersUI();
-  } else if (e.code === 'Enter' && scoreModal.hidden && currentLevel.scored && fillLevel > 0.45) {
+  } else if (e.code === 'KeyT' && currentLevel.scored && !anyModalOpen) {
+    if (targetPeekPopover) {
+      const opening = targetPeekPopover.hidden;
+      targetPeekPopover.hidden = !opening;
+      if (opening) controlWhisper.classList.add('faded');
+      sound('turn');
+    }
+  } else if (e.code === 'Enter' && !anyModalOpen && physicsDrawer.hidden && currentLevel.scored && !hasOverfilled && fillLevel >= 0.48) {
     serveCup();
   }
 });
@@ -1053,15 +1253,20 @@ function frame(now) {
   const dt = Math.max(0, Math.min(frameMs / 1000, 1 / 24));
   lastFrameTime = now;
 
-  if (activeView === 'game') {
-    if (pitcher.gyroActive && (!gyroModal.hidden || !dualModal.hidden || !tutorialDoneModal.hidden || !scoreModal.hidden || !physicsDrawer.hidden)) {
+  if (activeView === 'game' && !suspendedForPitcher) {
+    const blockingModalOpen = !gyroModal.hidden || !dualModal.hidden || !tutorialDoneModal.hidden || !scoreModal.hidden;
+    if (blockingModalOpen || (pitcher.gyroActive && !physicsDrawer.hidden)) {
+      pitcher._clearGesture();
+      pitcher.flow = 0;
+      pitcher.isPouring = false;
       pourSound(0);
-      // Freeze play while adjusting settings or looking at the result.
+      // Freeze play while adjusting settings or looking at a modal.
       requestAnimationFrame(frame);
       return;
     }
     if (arPrepState !== 'idle') {
       pourSound(0);
+      overlay.clear();
       if (mobileScale?.sample(frameMs)) resizeCanvases();
       engine.render(
         { active: false, cx: 0, cy: 0, screenCx: 0, screenCy: 0, flow: 0, height: 0.65, tipView: !!pitcher.world, mugView: !!pitcher.dualWorld },
@@ -1075,7 +1280,7 @@ function frame(now) {
     if (mobileScale?.sample(frameMs)) resizeCanvases();
     camera.advanceIntro(now);
     const pour = pitcher.update(dt, fillLevel);
-    pourSound(pour.active && !document.hidden && scoreModal.hidden ? pour.flow : 0,pour.height);
+    pourSound(pour.active && !document.hidden && scoreModal.hidden ? pour.flow : 0, pour.height, fillLevel);
     const tiltState = pour.mugTiltDeg != null ? getCupTiltState(fillLevel, pour.mugTiltDeg) : null;
 
     if (pour.tracking) {
@@ -1163,9 +1368,26 @@ function frame(now) {
       spillAmount = Math.min(1.15, spillAmount + dt * 0.85);
     }
 
-    // Gently show the corner Serve pill once some milk has been poured (no distracting progress bar!)
+    // Gently show the corner Serve pill once some milk has been poured + update compact fill ring & zone badge
+    const fillPct = Math.min(100, Math.round(fillLevel * 100));
+    if (fillPctText && fillRingArc && fillMeterPill && fillZoneHint) {
+      fillPctText.textContent = `${fillPct}%`;
+      fillRingArc.style.strokeDashoffset = String((88 * (1 - fillPct / 100)).toFixed(1));
+      const inSweet = !hasOverfilled && fillPct >= 88 && fillPct <= 97;
+      const nearSpill = !hasOverfilled && fillPct >= 95;
+      fillMeterPill.classList.toggle('is-sweet', inSweet && !nearSpill);
+      fillMeterPill.classList.toggle('is-warn', nearSpill || hasOverfilled);
+      fillZoneHint.textContent = hasOverfilled ? 'Spilled' : nearSpill ? 'Rim!' : inSweet ? 'Sweet' : 'Fill';
+    }
+    if (zoneToggleBtn && zoneLabel) {
+      const isFoam = floatFactor > 0.45;
+      zoneToggleBtn.classList.toggle('is-foam', isFoam);
+      const nextLabel = isFoam ? 'LOW · FOAM' : 'HIGH · MIX';
+      if (zoneLabel.textContent !== nextLabel) zoneLabel.textContent = nextLabel;
+    }
     if (currentLevel.scored && !hasOverfilled) {
       btnServe.hidden = fillLevel < 0.48;
+      btnServe.classList.toggle('is-sweet', fillLevel >= 0.88 && fillLevel <= 0.99);
     }
 
     engine.step(dt, pour);

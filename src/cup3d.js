@@ -307,8 +307,8 @@ export function cupLocalToViewportNorm(lx, ly, viewW, viewH, fillLevel, cupAngle
   return worldToViewportNorm(tx, wy, liquidZ, viewW, viewH);
 }
 
-export function cupScreenToViewportNorm(scx, scy, viewW, viewH, fillLevel) {
-  const { tiltRad, liquidZ } = getCupTiltState(fillLevel);
+export function cupScreenToViewportNorm(scx, scy, viewW, viewH, fillLevel, manualTiltDeg = null) {
+  const { tiltRad, liquidZ } = getCupTiltState(fillLevel, manualTiltDeg);
   const sliceCenterY = -(liquidZ - CUP_3D.pivotZ) * Math.tan(tiltRad);
   const rSlice = CUP_3D.rimInnerR * 0.96;
   const wx = scx * rSlice;

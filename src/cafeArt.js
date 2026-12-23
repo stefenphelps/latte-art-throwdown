@@ -3,9 +3,9 @@ import { shops } from './shops.js';
 // Small original vector sprites shared by the casting screen and the trail.
 // IDs retain the original saved values across display name changes.
 export const baristas = [
-  {id:'Pip', name:'Josh', skin:'#ffca98', hair:'#643a2a', shirt:'#ffbb46', apron:'#26776c', bg:'#ffe19a'},
-  {id:'Coco', name:'Darby', skin:'#aa6041', hair:'#382332', shirt:'#f97561', apron:'#604179', bg:'#ffb7a4'},
-  {id:'Jun', name:'Jenna', skin:'#f0ac7b', hair:'#25283c', shirt:'#62c3b9', apron:'#355994', bg:'#a4e4d9'},
+  {id:'Pip', name:'Josh', role:'Classicist', bio:'Steady wrist, crisp hearts', skin:'#ffca98', hair:'#643a2a', shirt:'#ffbb46', apron:'#26776c', bg:'#ffe19a'},
+  {id:'Coco', name:'Darby', role:'Free-Pour Pro', bio:'Silky tulips & big contrast', skin:'#aa6041', hair:'#382332', shirt:'#f97561', apron:'#604179', bg:'#ffb7a4'},
+  {id:'Jun', name:'Jenna', role:'Microfoam Ace', bio:'Feather-fine rosetta cuts', skin:'#f0ac7b', hair:'#25283c', shirt:'#62c3b9', apron:'#355994', bg:'#a4e4d9'},
 ];
 
 export function sprite(i) {
@@ -73,7 +73,8 @@ export function shop(i) {
 export function landscape() {
   return `<svg class="hills" viewBox="0 0 1200 420" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
     <circle cx="860" cy="194" r="103" fill="#ffe8a4"/>
-    <path fill="#fff6d9" d="M84 140q12-25 53-18q21-56 68-16q42-15 63 34ZM883 93q25-39 71-26q19-51 62-16q53-4 70 42Z"/>
+    <path class="cloud-a" fill="#fff6d9" d="M84 140q12-25 53-18q21-56 68-16q42-15 63 34Z"/>
+    <path class="cloud-b" fill="#fff6d9" d="M883 93q25-39 71-26q19-51 62-16q53-4 70 42Z"/>
     <path fill="#87beb6" d="M0 225L138 106L285 245L410 167L603 299L799 133L962 277L1080 137L1200 199V420H0"/>
     <path fill="#f9f2d6" d="M92 145L138 106L199 164L142 143L129 158L122 141ZM741 182L799 133L857 184L805 168L786 187L780 169Z"/>
     <path fill="#599b91" d="M0 242Q240 156 599 342Q974 141 1200 235V420H0"/>

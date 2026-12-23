@@ -90,8 +90,8 @@ export class PitcherController {
 
     el.addEventListener('pointerdown', (e) => {
       if (this.world || this.dualWorld) return;
-      // Ignore clicks on floating corner icon buttons
-      if (e.target && e.target.closest && e.target.closest('button, label, input, #turnCup, #touchHeight, aside, .modal-card')) {
+      // Ignore clicks on floating corner icon buttons & docks
+      if (e.target && e.target.closest && e.target.closest('button, label, input, #turnCup, #touchHeight, #pourDock, #serveDock, aside, .modal-card')) {
         return;
       }
       if (e.button === 2) {
@@ -157,7 +157,7 @@ export class PitcherController {
         }
       }
       if (this._activePointerId !== null && this._activePointerId !== e.pointerId) return;
-      if (e.target.closest?.('button, input, label, #turnCup, #touchHeight')) return;
+      if (e.target.closest?.('button, input, label, #turnCup, #touchHeight, #pourDock, #serveDock')) return;
       if (this._isRotatingCup) {
         const raw = this._eventToRawCupCoords(e);
         const curAngle = Math.atan2(raw.cy, raw.cx);

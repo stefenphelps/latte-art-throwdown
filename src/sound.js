@@ -8,15 +8,19 @@ let muted = false;
 let pouring = false;
 try { muted = localStorage.getItem('crema.muted') === '1'; } catch {}
 
-function loop(kind) {
+function ensureBuffer(kind) {
   if (!buffers.has(kind)) {
     const samples = makeBed(kind);
     const buffer = context.createBuffer(1, samples.length, sampleRate);
     buffer.copyToChannel(samples, 0);
     buffers.set(kind, buffer);
   }
+  return buffers.get(kind);
+}
+
+function loop(kind) {
   const source = context.createBufferSource();
-  source.buffer = buffers.get(kind);
+  source.buffer = ensureBuffer(kind);
   source.loop = true;
   const gain = context.createGain();
   gain.gain.value = 0;
@@ -55,38 +59,84 @@ export function wakeAudio() {
     master.connect(context.destination);
     milk = loop('milk');
     syncScene();
+    // Pre-warm the cozy café bed in the background so entering Level 2+ never hitches
+    if (typeof setTimeout === 'function' && !buffers.has('cafe')) {
+      setTimeout(() => {
+        if (context && !buffers.has('cafe')) ensureBuffer('cafe');
+      }, 450);
+    }
   }
   if (context.state !== 'running') context.resume().catch(()=>{});
 }
 if (typeof window !== 'undefined') window.cremaAudioResume = wakeAudio;
 
-export function pourSound(flow, height=0) {
+export function pourSound(flow, height = 0, fillLevel = 0.5) {
   if (!context || (!flow && !pouring)) return;
   pouring = flow > 0;
   const now = context.currentTime;
-  milk.gain.setTargetAtTime(flow * (0.42 + 0.48*height), now, 0.035);
-  milk.source.playbackRate.setTargetAtTime(0.84 + height*0.36 + flow*0.1, now, 0.08);
+  const fillProg = Math.max(0, Math.min(1, (fillLevel - 0.36) / 0.64));
+  // Helmholtz mug-cavity pitch gently rises as the ceramic cup fills toward the brim!
+  const vol = flow * (0.40 + 0.46 * height);
+  const rate = 0.80 + height * 0.32 + flow * 0.08 + fillProg * 0.24;
+  milk.gain.setTargetAtTime(vol, now, 0.035);
+  milk.source.playbackRate.setTargetAtTime(rate, now, 0.07);
 }
 
 const notes = {
-  pick:[392,523,659], enter:[523,784], locked:[247,196],
-  win:[523,659,784,1047], spill:[294,220,147,98], turn:[490], reset:[660,440], step:[156],
+  pick: [392, 523.25, 659.25],
+  enter: [523.25, 659.25, 783.99],
+  locked: [246.94, 196.0],
+  win: [523.25, 659.25, 783.99, 987.77, 1174.66],
+  star: [587.33, 659.25, 783.99, 880.0, 1046.5],
+  spill: [293.66, 220.0, 146.83, 98.0],
+  turn: [493.88],
+  reset: [659.25, 493.88],
+  step: [164.81],
+  serve: [440.0, 659.25],
 };
-export function sound(event) {
+
+function playTone(hz, startAt, peak, duration, type = 'triangle', overtone = 0.22) {
+  const voice = context.createOscillator();
+  const gain = context.createGain();
+  voice.type = type;
+  voice.frequency.setValueAtTime(hz, startAt);
+  gain.gain.setValueAtTime(0, startAt);
+  gain.gain.linearRampToValueAtTime(peak, startAt + 0.008);
+  gain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration);
+  voice.connect(gain).connect(master);
+  voice.start(startAt);
+  voice.stop(startAt + duration);
+
+  if (overtone > 0) {
+    const bell = context.createOscillator();
+    const bGain = context.createGain();
+    bell.type = 'sine';
+    bell.frequency.setValueAtTime(hz * 2, startAt);
+    bGain.gain.setValueAtTime(0, startAt);
+    bGain.gain.linearRampToValueAtTime(peak * overtone, startAt + 0.005);
+    bGain.gain.exponentialRampToValueAtTime(0.0001, startAt + duration * 0.55);
+    bell.connect(bGain).connect(master);
+    bell.start(startAt);
+    bell.stop(startAt + duration * 0.55);
+  }
+}
+
+export function sound(event, index = null) {
   if (!context || muted) return;
-  notes[event].forEach((hz,i)=>{
-    const t = context.currentTime + i*0.095;
-    const voice = context.createOscillator();
-    const gain = context.createGain();
-    voice.type = 'triangle';
-    voice.frequency.setValueAtTime(hz,t);
-    gain.gain.setValueAtTime(0,t);
-    gain.gain.linearRampToValueAtTime(event==='step'?0.035:0.095,t+0.009);
-    const end = t + (event==='step'?0.085:0.32);
-    gain.gain.exponentialRampToValueAtTime(0.0001,end);
-    voice.connect(gain).connect(master);
-    voice.start(t);
-    voice.stop(end);
+  const seq = notes[event];
+  if (!seq) return;
+  if (event === 'star' && index != null) {
+    const hz = seq[Math.max(0, Math.min(seq.length - 1, index))];
+    playTone(hz, context.currentTime, 0.085, 0.36, 'triangle', 0.34);
+    return;
+  }
+  const spacing = event === 'win' ? 0.078 : 0.092;
+  seq.forEach((hz, i) => {
+    const t = context.currentTime + i * spacing;
+    const isStep = event === 'step';
+    const dur = isStep ? 0.08 : event === 'win' ? 0.48 : 0.30;
+    const vol = isStep ? 0.032 : event === 'turn' ? 0.065 : 0.085;
+    playTone(hz, t, vol, dur, isStep ? 'sine' : 'triangle', isStep ? 0 : 0.25);
   });
 }
 

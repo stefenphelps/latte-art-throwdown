@@ -129,10 +129,10 @@ float counterLight(vec2 xy) {
   float shadow = length((dp+vec2(0.14,0.28))/vec2(0.67,0.69));
   float light = 1.0-0.38*(1.0-smoothstep(0.78,1.28,contact))
                    -0.18*(1.0-smoothstep(0.68,1.17,shadow));
-  float pane = xy.x+0.32*(1.68-xy.y);
+  float pane = xy.x+0.32*(1.68-xy.y)+sin(uTime*0.35)*0.03;
   float sun = smoothstep(-3.2,-2.85,pane)*(1.0-smoothstep(1.55,1.94,pane));
   sun *= smoothstep(0.01,0.19,abs(pane+0.64));
-  return light*(0.89+sun*0.13)*(0.76+0.24*smoothstep(0.0,0.25,1.68-xy.y));
+  return light*(0.89+sun*0.145)*(0.76+0.24*smoothstep(0.0,0.25,1.68-xy.y));
 }
 
 // Rounded, filled pouch with inset side gussets and a pinched heat seal.
@@ -142,8 +142,8 @@ float pouch(vec3 p) {
   float depth = mix(0.326+0.05*sin(z*2.35),0.025,neck);
   float width = 0.55+0.045*neck-0.048*(1.0-smoothstep(0.0,0.16,z));
   float fold = max(0.0,1.0-abs(p.y)/max(depth,0.05));
-  width -= 0.092*fold*(1.0-neck)*smoothstep(0.02,0.33,z);
-  depth -= (0.10*p.x*p.x+0.026*max(0.0,1.0-abs(z+abs(p.x)-0.58)*13.0))*(1.0-neck);
+  width -= 0.088*fold*(1.0-neck)*smoothstep(0.02,0.33,z);
+  depth -= (0.075*p.x*p.x+0.011*max(0.0,1.0-abs(z+abs(p.x)-0.42)*12.0))*(1.0-neck);
   float radius = mix(0.095,0.013,neck);
   vec3 q = abs(p-vec3(0.0,0.0,0.92))-vec3(width,depth,0.92)+radius;
   return length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0)-radius;

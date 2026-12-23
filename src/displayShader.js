@@ -77,11 +77,10 @@ float smin(float a, float b, float k) {
 
 ${CAFE_SCENE}
 
-// Woven gingham outside a round, stitched café mat. Fade checks at grazing
-// angles to avoid flicker when the camera follows the pitcher.
-vec3 cafeTable(vec2 pos) {
+// Woven gingham outside a round, stitched café mat. Derivatives are computed in
+// uniform control flow so mug/pitcher silhouettes never trigger mip-level seams.
+vec3 cafeTable(vec2 pos, vec2 aa, float edge, vec2 tableUV, vec2 dUVx, vec2 dUVy) {
   vec2 grid = pos*1.42;
-  vec2 aa = clamp(fwidth(grid),vec2(0.001),vec2(0.24));
   vec2 checks = smoothstep(0.25-aa,0.25+aa,abs(fract(grid)-0.5));
   vec3 tint = mix(vec3(0.49,0.78,0.71),uShopColor,0.28);
   vec3 cloth = mix(PAPER,tint,0.19+0.24*(checks.x+checks.y));
@@ -96,14 +95,10 @@ vec3 cafeTable(vec2 pos) {
     cloth = mix(cloth,vec3(211,79,52)/255.0,1.0-smoothstep(0.37,0.385,band));
     cloth = mix(cloth,vec3(219,135,22)/255.0,1.0-smoothstep(0.18,0.195,band));
   }
-  // Map the illustrated counter onto the horizontal world plane. The UV
-  // transform aligns it with the default camera, not the rotating cup.
   vec2 xy = barSpace(vec3(pos,0.0)).xy;
-  vec2 tableUV = vec2(xy.x,-xy.y)/12.0+0.5;
-  vec4 decor = texture(uCounter,tableUV);
+  vec4 decor = textureGrad(uCounter,tableUV,dUVx,dUVy);
   cloth = mix(cloth,decor.rgb,decor.a);
   float r = length(pos);
-  float edge = max(0.002,fwidth(r));
   float stitch = 1.0-smoothstep(0.007,0.007+edge,abs(r-1.255));
   stitch *= smoothstep(-0.15,0.15,cos(atan(pos.y,pos.x)*55.0));
   vec3 mat = mix(vec3(0.99,0.80,0.51),vec3(0.86,0.57,0.31),smoothstep(1.17,1.18,r));
@@ -370,8 +365,14 @@ void main() {
   vec3 fillDir = normalize(vec3(0.55, -0.45, 0.65));
 
   vec3 bgCol = vec3(0.72,0.86,0.79);
-  vec3 pTable = ro + rd * (ro.z / max(-rd.z,0.0005));
-  vec3 tableColor = cafeTable(pTable.xy);
+  // Precompute table plane coordinates and screen-space derivatives in uniform control flow.
+  vec3 pTable = ro + rd * (ro.z / max(-rd.z, 0.0005));
+  vec2 tableGridAA = clamp(fwidth(pTable.xy * 1.42), vec2(0.001), vec2(0.24));
+  float tableEdge = max(0.002, fwidth(length(pTable.xy)));
+  vec2 tableBarXY = barSpace(vec3(pTable.xy, 0.0)).xy;
+  vec2 tableUV = vec2(tableBarXY.x, -tableBarXY.y) / 12.0 + 0.5;
+  vec2 tableDUVx = dFdx(tableUV);
+  vec2 tableDUVy = dFdy(tableUV);
   // 1. Analytical Coffee Surface inside Mug (z = uLiquidZ)
   float tLiq = 1e5;
   vec3 pLiqW = vec3(0.0);
@@ -467,6 +468,7 @@ void main() {
 
   // Opaque surfaces hide the counter and its shadow samples.
   if (hitMat == 0 && rd.z < -0.0005) {
+    vec3 tableColor = cafeTable(pTable.xy, tableGridAA, tableEdge, tableUV, tableDUVx, tableDUVy);
     bgCol = mix(bgCol,tableColor,smoothstep(0.02,0.19,-rd.z));
 
     // Mug shadow on the mat
@@ -478,10 +480,13 @@ void main() {
       smoothstep(0.26, -0.04, dContact) * 0.52
     );
 
-    // Soft floating pitcher shadow projected along lightDir onto the mat
-    vec3 pShadowSample = pTable + lightDir * max(0.35, uSpoutWorld.z * 0.75);
-    float dShPitcher = mapPitcher(pShadowSample);
-    float pitcherShadow = smoothstep(0.75, -0.12, dShPitcher) * (0.30 - 0.10 * uPourHeight);
+    // Soft floating pitcher shadow projected along lightDir onto the mat (only when pitcher is rendered)
+    float pitcherShadow = 0.0;
+    if (!uTipView) {
+      vec3 pShadowSample = pTable + lightDir * max(0.35, uSpoutWorld.z * 0.75);
+      float dShPitcher = mapPitcher(pShadowSample);
+      pitcherShadow = smoothstep(0.75, -0.12, dShPitcher) * (0.30 - 0.10 * uPourHeight);
+    }
 
     bgCol *= (1.0 - clamp(max(mugShadow, pitcherShadow), 0.0, 0.62));
 
@@ -631,16 +636,26 @@ void main() {
     float specStrength = mix(0.28, 0.14, foamCurve);
     float spec = pow(max(dot(surfNormal, halfVec), 0.0), shininess) * specStrength;
 
-    // Subtle real 3D cast shadow of the pitcher / stream onto the coffee surface
-    float dPShadow = mapPitcher(pLiqW + lightDir * max(0.22, (uSpoutWorld.z - pLiqW.z) * 0.9));
-    float pCoffeeSh = 1.0 - smoothstep(0.45, -0.05, dPShadow) * 0.22;
+    // Subtle real 3D cast shadow of the pitcher / stream onto the coffee surface (only when pitcher is visible)
+    float pCoffeeSh = 1.0;
+    if (!uTipView) {
+      float dPShadow = mapPitcher(pLiqW + lightDir * max(0.22, (uSpoutWorld.z - pLiqW.z) * 0.9));
+      pCoffeeSh = 1.0 - smoothstep(0.45, -0.05, dPShadow) * 0.22;
+    }
 
     float wallAbove = max(0.0, MUG_H - pLiqM.z);
     float wallShadow = 1.0 - clamp(wallAbove * 0.55, 0.0, 0.38) * smoothstep(0.55, 1.0, normR);
     float rimCrease = 1.0 - 0.16 * smoothstep(0.90, 1.0, normR);
 
+    // Soft warm ceramic gloss + micro-sparkle right where milk enters the surface
+    float impactGlow = 0.0;
+    if (uPourFlow > 0.02) {
+      float dImp = length(simUv - uPourUv);
+      impactGlow = exp(-dImp * 34.0) * uPourFlow * 0.14;
+    }
+
     finalCol = liquidCol * (0.76 + 0.28 * ndl) * wallShadow * rimCrease * pCoffeeSh
-             + vec3(1.0, 0.97, 0.92) * spec
+             + vec3(1.0, 0.97, 0.92) * (spec + impactGlow)
              + vec3(0.96, 0.90, 0.82) * smoothstep(0.96, 0.998, normR) * 0.09;
 
   } else if (hitMat == 1) {
@@ -771,6 +786,28 @@ void main() {
     // Subsurface warm creamy translucency
     vec3 streamCol = mix(vec3(0.91, 0.85, 0.77), vec3(0.995, 0.982, 0.955), 0.48 + 0.42 * ndl + 0.18 * fill);
     finalCol = streamCol + vec3(1.0, 0.99, 0.97) * (wetSpec + rimWrap);
+  }
+
+  // Charming curling espresso steam ribbons rising gently above the warm mug (attenuated while pouring, hidden in tip view)
+  if (!uTipView && rd.z < -0.05) {
+    float steamAlpha = 0.0;
+    for (int sIdx = 0; sIdx < 3; sIdx++) {
+      float zLayer = uLiquidZ + 0.20 + float(sIdx) * 0.28;
+      float tS = (zLayer - ro.z) / rd.z;
+      if (tS > 0.2 && tS < tBest) {
+        vec3 sp = ro + rd * tS;
+        // Three delicate sinusoidal steam ribbons rising out of the dark espresso bowl
+        float phase = uTime * (1.25 + float(sIdx) * 0.22) + float(sIdx) * 2.1;
+        float cx = (float(sIdx) - 1.0) * 0.26 + sin(sp.y * 5.2 - phase) * 0.095;
+        float dx = abs(sp.x - cx);
+        float ribbon = smoothstep(0.11, 0.022, dx);
+        float yBand = smoothstep(-0.36, -0.05, sp.y) * smoothstep(0.62, 0.05, sp.y);
+        float pulse = 0.65 + 0.35 * sin(sp.y * 6.5 - phase * 1.15);
+        steamAlpha += ribbon * yBand * pulse * (0.14 - float(sIdx) * 0.022);
+      }
+    }
+    steamAlpha *= (1.0 - 0.55 * clamp(uPourFlow, 0.0, 1.0));
+    finalCol = mix(finalCol, vec3(1.0, 0.985, 0.945), clamp(steamAlpha, 0.0, 0.28));
   }
 
   fragColor = vec4(finalCol, 1.0);

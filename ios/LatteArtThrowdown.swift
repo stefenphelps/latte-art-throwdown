@@ -146,8 +146,13 @@ final class Tracking: NSObject, WKScriptMessageHandler, WKNavigationDelegate, @p
         decisionHandler(url?.scheme == "throwdown" && url?.host == "game" ? .allow : .cancel)
     }
 
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        dual?.pushCurrentStateToJS()
+    }
+
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         stop()
+        dual?.disconnect()
         webView.reload()
     }
 

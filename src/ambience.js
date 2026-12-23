@@ -1,5 +1,5 @@
-// Mono sound beds at 12 kHz. All levels below are normalized cleanly inside headroom (< 0.115 peak).
-export const sampleRate = 12000;
+// Warm 24 kHz procedural café, milk-pour & roadside sound beds (cleanly normalized < 0.115 peak).
+export const sampleRate = 24000;
 const radians = 2 * Math.PI / sampleRate;
 
 // A short, damped resonance. Water droplets bend upwards, porcelain rings true.
@@ -26,8 +26,9 @@ function addRhodesNote(data, atSec, durSec, hz, amp) {
     const trem = 0.90 + 0.10 * Math.sin(2 * Math.PI * 3.2 * t);
     const fundamental = Math.sin(radians * hz * i);
     const second = 0.28 * Math.exp(-t * 2.4) * Math.sin(radians * hz * 2 * i);
+    const third = 0.10 * Math.exp(-t * 4.2) * Math.sin(radians * hz * 3 * i);
     const bell = 0.08 * Math.exp(-t * 7.5) * Math.sin(radians * hz * 4 * i);
-    data[(start + i) % data.length] += amp * env * trem * (fundamental + second + bell);
+    data[(start + i) % data.length] += amp * env * trem * (fundamental + second + third + bell);
   }
 }
 
@@ -40,9 +41,9 @@ function addSteamWand(data, atSec, durSec, amp, random) {
     const u = i / len;
     const env = Math.sin(Math.PI * u) ** 1.6;
     const white = random() * 2 - 1;
-    // Simple bandpass around 1.2–3.5 kHz for silky microfoam steaming hiss
-    lp += 0.45 * (white - lp);
-    hp = 0.72 * (hp + lp - prev);
+    // Silky microfoam steam wand bandpass (~1.5–4.5 kHz at 24 kHz sample rate)
+    lp += 0.36 * (white - lp);
+    hp = 0.78 * (hp + lp - prev);
     prev = lp;
     data[(start + i) % data.length] += amp * env * hp;
   }
